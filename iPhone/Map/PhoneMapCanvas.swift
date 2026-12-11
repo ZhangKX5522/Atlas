@@ -16,6 +16,14 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
     var onStory: ((PhoneMapStory?) -> Void)?
     var onConsumed: ((UUID) -> Void)?
     var onShare: ((AtlasExportScope, UIImage) -> Void)?
+    private let basemap = PhoneBasemapLayer()
+    private let footprints = PhoneFootprintLayer()
+    private let focus = PhoneFootprintLayer()
+    private let lettering = PhoneMapInkLayer()
+    private let wash = PhoneMapWashView()
+    private var visitsRevision = 0
+    private var focusRevision = 0
+    private var ink = PhoneChartInk(paper: false)
     private var plate: PhoneChartPlate?
     private var visited: Set<String> = []
     private var visitFeatures: [PhoneChartPlate.Feature] = []
@@ -55,7 +63,12 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
     override init(frame: CGRect) {
         super.init(frame: frame)
         isOpaque = true
-        contentMode = .redraw
+        clipsToBounds = true
+        layer.backgroundColor = ink.sea.cgColor
+        for surface in [basemap.terrain, footprints, basemap.cityBorders, focus, lettering] {
+            layer.addSublayer(surface)
+        }
+        addSubview(wash)
         isAccessibilityElement = true
         accessibilityTraits = [.image, .adjustable]
         accessibilityLabel = "交互式旅行地图"
@@ -76,9 +89,13 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
     func update(catalog: GeoCatalog, visited: Set<String>, routes: [AtlasRoute], selected: GeoPlace?,
                 paper: Bool, reduced: Bool, differentiated: Bool, active: Bool, fontScale: CGFloat,
                 obstacles: [CGRect], annotation: CGRect?, strongInk: Bool, request: AtlasMapRequest?) {
+        let wasActive = self.active
         self.active = active
-        if !active { suspend(); return }
-        var dirty = false
+        if !active {
+            if wasActive { suspend() }
+            return
+        }
+        var dirty = !wasActive
         let initial = plate?.catalog !== catalog
         if initial { plate = PhoneChartPlate(catalog: catalog); opening = true; dirty = true }
         if self.reduced != reduced {
@@ -97,6 +114,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
                 for id in visited.subtracting(self.visited) { added[id] = now }
                 if !added.isEmpty { startClock() }
             }
+            visitsRevision += 1
             self.visited = visited
             visitFeatures = visited.compactMap { plate?.features[$0] }.sorted { $0.region.kind == .country && $1.region.kind == .prefecture }
             setupActions()
@@ -112,11 +130,12 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
             self.routes = routes
             dirty = true
         }
-        if self.selected != selected {
+        if initial || self.selected != selected {
+            focusRevision += 1
             self.selected = selected
             arrival = nil
-            selectedAt = CACurrentMediaTime()
-            if !reduced { startClock() }
+            selectedAt = selected == nil ? -.infinity : CACurrentMediaTime()
+            if selected != nil && !reduced { startClock() }
             dirty = true
         }
         if self.paper != paper {
@@ -126,6 +145,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
                 layer.add(fade, forKey: "map.ink")
             }
             self.paper = paper
+            ink = PhoneChartInk(paper: paper)
             dirty = true
         }
         if self.obstacles != obstacles || self.differentiated != differentiated || self.fontScale != fontScale ||
@@ -138,13 +158,14 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         updateViewport()
         consume()
         accessibilityValue = "已到访 \(visited.count) 个地区" + (selected.map { "，当前选择" + $0.name } ?? "")
-        if dirty { setNeedsDisplay() }
+        if dirty { setNeedsLayout() }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         updateViewport()
         consume()
+        if ready { updateLayers() }
     }
 
     private func updateViewport() {
@@ -167,7 +188,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
                     }
                 }
             }
-            setNeedsDisplay()
+            setNeedsLayout()
         }
         frameInitialMap()
     }
@@ -237,7 +258,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         format.preferredRange = .standard
         let ink = PhoneChartInk(paper: paper)
         let image = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
-            drawChart(in: renderer.cgContext, view: viewport, plate: plate, ink: ink, exportScope: scope)
+            drawPrint(in: renderer.cgContext, view: viewport, plate: plate, ink: ink, scope: scope)
             let footer = CGRect(x: 0, y: mapSize.height, width: mapSize.width, height: scope.footerHeight)
             renderer.cgContext.setFillColor(ink.sea.cgColor)
             renderer.cgContext.fill(footer)
@@ -273,7 +294,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         flight = nil; play = nil
         arrival = route.drawing.route.stops.last
         setStory(storyFor(route, leg: route.drawing.legs.count-1, arrived: true))
-        setNeedsDisplay()
+        setNeedsLayout()
     }
     private func guideZoom(_ leg: AtlasRouteLeg) -> Double {
         let scale = min(bounds.width * 0.78 / max(8, leg.bounds.width), bounds.height * 0.52 / max(8, leg.bounds.height))
@@ -283,7 +304,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         var proposal = destination
         proposal.center.x = AtlasProjection.nearestLongitude(destination.center.x, to: camera.center.x)
         let target = limits.constrained(proposal)
-        if reduced { camera = target; flight = nil; setNeedsDisplay(); return }
+        if reduced { camera = target; flight = nil; setNeedsLayout(); return }
         flight = MapCameraFlight(from: camera, to: target, viewport: viewPort, start: CACurrentMediaTime(), duration: duration)
         startClock()
     }
@@ -297,10 +318,16 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
     }
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil { suspend() } else if play != nil || flight != nil || !added.isEmpty { startClock() }
+        if window == nil {
+            suspend()
+        } else {
+            setNeedsLayout()
+            if play != nil || flight != nil || !added.isEmpty { startClock() }
+        }
     }
     func suspend() {
         clock?.invalidate(); clock = nil
+        basemap.suspend()
         cancel()
         pending = nil
         added.removeAll()
@@ -308,10 +335,10 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
     private func cancel() {
         flight = nil; play = nil; arrival = nil
         setStory(nil)
-        setNeedsDisplay()
+        setNeedsLayout()
     }
     @objc private func tick(_ link: CADisplayLink) {
-        let now = CACurrentMediaTime()
+        let now = link.targetTimestamp
         let delta = min(0.1, max(0.001, now-lastFrame))
         lastFrame = now
         if let f = flight {
@@ -335,62 +362,73 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
             }
         }
         added = added.filter { now - $0.value < 0.65 }
-        setNeedsDisplay()
+        setNeedsLayout()
         if flight == nil && play == nil && added.isEmpty && now - selectedAt > 0.32 {
             clock?.invalidate(); clock = nil
         }
     }
 
-    override func draw(_ rect: CGRect) {
-        guard let ctx = UIGraphicsGetCurrentContext() else { return }
-        let ink = PhoneChartInk(paper: paper)
-        guard let plate else {
-            ctx.setFillColor(ink.sea.cgColor)
-            ctx.fill(bounds)
-            return
+    /// A pan and a display-link tick can arrive in the same run-loop turn. Layout
+    /// commits their final camera once, with all map layers at the same position.
+    private func updateLayers() {
+        guard let plate else { return }
+        let view = viewPort
+        let now = clock == nil ? CACurrentMediaTime() : max(lastFrame, CACurrentMediaTime())
+        let displayScale = traitCollection.displayScale
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        layer.backgroundColor = ink.sea.cgColor
+        basemap.update(plate: plate, view: view, paper: paper, displayScale: displayScale)
+        footprints.update(view: view, plate: plate, features: visitFeatures, revision: visitsRevision,
+                          ink: ink, selection: false, hatch: differentiated,
+                          opacity: added.mapValues { min(1, max(0, (now - $0) / 0.65)) }, displayScale: displayScale)
+        let selectedFeature = selected.flatMap { plate.features[$0.regionID] }
+        let selectionAmount = reduced ? 1 : min(1, max(0, (now - selectedAt) / 0.30))
+        focus.update(view: view, plate: plate, features: selectedFeature.map { [$0] } ?? [], revision: focusRevision,
+                     ink: ink, selection: true, hatch: false,
+                     opacity: selectedFeature.flatMap { selectionAmount < 1 ? [$0.region.id: selectionAmount] : nil } ?? [:],
+                     displayScale: displayScale)
+        var priority: [AtlasRouteStop] = []
+        if let arrival { priority.append(arrival) }
+        if let selected {
+            priority.append(AtlasRouteStop(name: selected.name, latitude: selected.coordinate.latitude,
+                                           longitude: selected.coordinate.longitude))
         }
-        drawChart(in: ctx, view: viewPort, plate: plate, ink: ink, exportScope: nil)
+        let progress = play.flatMap { $0.route.drawing.position(at: max(0, now - $0.start)) }
+        if let play, let progress {
+            let stops = play.route.drawing.route.stops
+            priority.append(stops[progress.leg + 1])
+            priority.append(stops[progress.leg])
+        } else if drawings.count == 1, let stops = drawings.first?.drawing.route.stops,
+                  let first = stops.first, let last = stops.last {
+            priority += [first, last]
+        }
+        lettering.update(view: view, plate: plate, ink: ink, visited: visited, drawings: drawings,
+                         playing: play?.route.drawing.route.id, progress: progress, time: now,
+                         priority: priority, obstacles: obstacles, fontScale: fontScale, displayScale: displayScale)
+        wash.update(note: annotation, within: bounds, ink: ink, strong: strongInk)
     }
 
-    private func drawChart(in ctx: CGContext, view: MapViewport, plate: PhoneChartPlate, ink: PhoneChartInk,
-                           exportScope: AtlasExportScope?) {
-        let printing = exportScope != nil
-        let now = printing ? 0 : CACurrentMediaTime()
-        let selection = printing ? nil : selected
-        let playback = printing ? nil : play
-        let area = CGRect(origin: .zero, size: view.size)
+    private func drawPrint(in ctx: CGContext, view: MapViewport, plate: PhoneChartPlate,
+                           ink: PhoneChartInk, scope: AtlasExportScope) {
         ctx.setFillColor(ink.sea.cgColor)
-        ctx.fill(area)
-        ctx.saveGState(); ctx.clip(to: view.chartBounds)
-        let amounts = printing ? [:] : added.mapValues { min(1, max(0, (now - $0) / 0.65)) }
-        plate.draw(in: ctx, view: view, ink: ink, visits: visitFeatures, selected: selection?.regionID,
-                   arrivals: amounts, selectionAmount: reduced ? 1 : min(1,max(0,(now - selectedAt) / 0.3)),
-                   differentiate: differentiated, printing: printing)
+        ctx.fill(CGRect(origin: .zero, size: view.size))
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        ctx.clip(to: view.chartBounds)
+        plate.draw(in: ctx, view: view, ink: ink, visits: visitFeatures, selected: nil,
+                   arrivals: [:], selectionAmount: 1, differentiate: differentiated, printing: true)
         PhoneChartArtwork.grid(in: ctx, view: view, ink: ink)
-        var priority: [AtlasRouteStop] = []
-        if !printing, let arrival { priority.append(arrival) }
-        if let place = selection {
-            priority.append(AtlasRouteStop(name: place.name, latitude: place.coordinate.latitude, longitude: place.coordinate.longitude))
-        }
         for route in drawings {
-            let id = route.drawing.route.id
-            let show = playback?.route.drawing.route.id == id
-            let progress = show ? route.drawing.position(at: max(0, now - (playback?.start ?? now))) : nil
-            PhoneChartArtwork.route(route, in: ctx, view: view, ink: ink, active: progress, dim: playback != nil && !show, time: now)
-            if let progress {
-                priority.append(route.drawing.route.stops[progress.leg+1])
-                priority.append(route.drawing.route.stops[progress.leg])
-            } else if drawings.count == 1, let start = route.drawing.route.stops.first, let end = route.drawing.route.stops.last {
-                priority += [start,end]
-            }
+            PhoneChartArtwork.route(route, in: ctx, view: view, ink: ink, active: nil, dim: false, time: 0)
         }
-        PhoneChartArtwork.labels(in: ctx, view: view, plate: plate, ink: ink, visited: visited,
-                                priority: priority, obstacles: printing ? [] : obstacles, fontScale: printing ? 1.55 : fontScale,
-                                prefectureLabels: exportScope == .china)
-        ctx.restoreGState()
-        if !printing, let annotation {
-            PhoneChartArtwork.annotationWash(in: ctx, bounds: bounds, note: annotation, ink: ink, strong: strongInk)
+        var priority: [AtlasRouteStop] = []
+        if drawings.count == 1, let stops = drawings.first?.drawing.route.stops, let first = stops.first, let last = stops.last {
+            priority = [first, last]
         }
+        PhoneChartArtwork.labels(in: ctx, view: view, plate: plate, ink: ink, visited: visited, priority: priority,
+                                obstacles: [], fontScale: 1.55, prefectureLabels: scope == .china)
     }
 
     func place(at point: CGPoint) -> GeoPlace? {
@@ -414,9 +452,11 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         if g.state == .began { cancel(); opening = false }
         guard g.state == .changed else { return }
         let shift = g.translation(in: self)
-        camera = limits.panned(camera, by: shift)
         g.setTranslation(.zero, in: self)
-        setNeedsDisplay()
+        let target = limits.panned(camera, by: shift)
+        guard target != camera else { return }
+        camera = target
+        setNeedsLayout()
     }
     private var lastPinch: CGPoint?
     @objc private func pinch(_ g: UIPinchGestureRecognizer) {
@@ -425,8 +465,13 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         if g.state == .began { cancel(); opening = false; lastPinch = p }
         if g.state == .changed {
             let anchor = lastPinch ?? p
-            camera = limits.zoomed(camera, to: camera.zoom * g.scale, from: anchor, to: p)
-            g.scale = 1; lastPinch = p; setNeedsDisplay()
+            let target = limits.zoomed(camera, to: camera.zoom * g.scale, from: anchor, to: p)
+            g.scale = 1
+            lastPinch = p
+            if target != camera {
+                camera = target
+                setNeedsLayout()
+            }
         }
         if g.state == .ended || g.state == .cancelled { lastPinch = nil }
     }
@@ -436,7 +481,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         cancel(); opening = false
         let target = limits.zoomed(camera, to: next, from: p, to: p)
         if animated { fly(target, duration: 0.28) }
-        else { camera = target; setNeedsDisplay() }
+        else { camera = target; setNeedsLayout() }
     }
 
     override func accessibilityIncrement() { apply(.zoomIn) }

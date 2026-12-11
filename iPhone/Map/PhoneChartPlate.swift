@@ -3,7 +3,7 @@ import UIKit
 /// The bundled print is the overview. At city scale the original polygons take over.
 @MainActor
 final class PhoneChartPlate {
-    struct Feature {
+    struct Feature: Sendable {
         let region: GeoRegion
         let bounds: CGRect
         let parts: [CGRect]
@@ -47,7 +47,7 @@ final class PhoneChartPlate {
         paths.totalCostLimit = 22 * 1024 * 1024
     }
 
-    private func image(paper: Bool) -> UIImage? {
+    func image(paper: Bool) -> UIImage? {
         if let printImage, printImage.paper == paper { return printImage.image }
         let name = paper ? "AtlasPaperPlate" : "AtlasBluePlate"
         let result = Self.loadImage(name)
@@ -62,29 +62,34 @@ final class PhoneChartPlate {
         return url.flatMap { UIImage(contentsOfFile: $0.path) }
     }
 
-    private func path(_ polygon: GeoPolygon, key: String) -> CGPath {
-        if let cached = paths.object(forKey: key as NSString) { return cached }
+    nonisolated static func projectedPath(_ polygon: GeoPolygon) -> CGPath {
         let geometry = CGMutablePath()
-        var vertices = 0
         for ring in polygon.rings where ring.count >= 3 {
             geometry.addLines(between: ring.map(AtlasProjection.project))
             geometry.closeSubpath()
-            vertices += ring.count
         }
-        paths.setObject(geometry, forKey: key as NSString, cost: vertices * 28)
         return geometry
+    }
+
+    func shape(of feature: Feature, part: Int, coarse: Bool) -> CGPath {
+        let simplified = coarse && !feature.coarseParts.isEmpty
+        let key = (feature.region.id + (simplified ? "/c/" : "/f/") + String(part)) as NSString
+        if let cached = paths.object(forKey: key) { return cached }
+        let polygon = (simplified ? feature.region.coarsePolygons : feature.region.polygons)[part]
+        let path = Self.projectedPath(polygon)
+        paths.setObject(path, forKey: key, cost: polygon.rings.reduce(0) { $0 + $1.count * 28 })
+        return path
     }
 
     private func paint(_ feature: Feature, in ctx: CGContext, clip: CGRect, fine: Bool,
                        fill: UIColor?, stroke: UIColor, width: Double, stripeScale: Double? = nil) {
         let coarse = !fine && !feature.coarseParts.isEmpty
         let boxes = coarse ? feature.coarseParts : feature.parts
-        let polygons = coarse ? feature.region.coarsePolygons : feature.region.polygons
         ctx.setLineWidth(width)
         ctx.setStrokeColor(stroke.cgColor)
         if let fill { ctx.setFillColor(fill.cgColor) }
         for (i, box) in boxes.enumerated() where box.intersects(clip) {
-            let shape = path(polygons[i], key: feature.region.id + (coarse ? "/c/" : "/f/") + String(i))
+            let shape = shape(of: feature, part: i, coarse: coarse)
             ctx.addPath(shape)
             ctx.drawPath(using: fill == nil ? .stroke : .eoFillStroke)
             if let stripeScale {

@@ -97,7 +97,8 @@ final class PhoneCameraLimitsTests: XCTestCase {
         format.scale = 1
         let renderer = UIGraphicsImageRenderer(size: landscape, format: format)
         func frame() throws -> CGImage {
-            try XCTUnwrap(renderer.image { _ in canvas.draw(canvas.bounds) }.cgImage)
+            canvas.layoutIfNeeded()
+            return try XCTUnwrap(renderer.image { canvas.layer.render(in: $0.cgContext) }.cgImage)
         }
         func sample(_ image: CGImage, at point: CGPoint) throws -> Data {
             let patch = CGRect(x: point.x.rounded() - 2, y: point.y.rounded() - 2, width: 5, height: 5)

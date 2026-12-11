@@ -3,15 +3,33 @@ import UIKit
 struct PhoneChartRoute {
     let drawing: AtlasRouteDrawing
     let lines: [CGPath]
+    private let distances: [[CGFloat]]
 
     init(_ route: AtlasRoute) {
         let drawing = AtlasRouteDrawing(route)
         self.drawing = drawing
+        // CAShapeLayer trims by projected path length; the camera follows spherical samples.
+        distances = drawing.legs.map { leg in
+            var cumulative: [CGFloat] = [0]
+            for (a, b) in zip(leg.points, leg.points.dropFirst()) {
+                cumulative.append(cumulative[cumulative.count - 1] + hypot(b.x - a.x, b.y - a.y))
+            }
+            return cumulative
+        }
         lines = drawing.legs.map { leg in
             let path = CGMutablePath()
             path.addLines(between: leg.points)
             return path
         }
+    }
+
+    func strokeEnd(leg: Int, fraction: Double) -> CGFloat {
+        let lengths = distances[leg]
+        guard let total = lengths.last, total > 0 else { return 1 }
+        let index = min(1, max(0, fraction)) * Double(lengths.count - 1)
+        let lower = Int(index)
+        let end = lengths[min(lower + 1, lengths.count - 1)]
+        return (lengths[lower] + (end - lengths[lower]) * (index - Double(lower))) / total
     }
 }
 
@@ -43,25 +61,30 @@ enum PhoneChartArtwork {
     }
 
     static func grid(in ctx: CGContext, view: MapViewport, ink: PhoneChartInk) {
-        let step = [0.05,0.1,0.25,0.5,1,2,5,10,15,30,45,60,90].first { $0 * view.scale >= 56 } ?? 90
-        let extent = view.extent
-        let lon = ceil(extent.minX / step) * step
         let clip = view.chartBounds
         ctx.setStrokeColor(ink.seaLabel.withAlphaComponent(0.17).cgColor)
         ctx.setLineWidth(0.55)
-        for x in stride(from: lon, through: extent.maxX, by: step) {
-            let p = view.screen(CGPoint(x: x, y: 0)).x
-            ctx.move(to: CGPoint(x: p, y: clip.minY))
-            ctx.addLine(to: CGPoint(x: p, y: clip.maxY))
+        gridLines(in: view) { x in
+            ctx.move(to: CGPoint(x: x, y: clip.minY))
+            ctx.addLine(to: CGPoint(x: x, y: clip.maxY))
+        } horizontal: { y in
+            ctx.move(to: CGPoint(x: clip.minX, y: y))
+            ctx.addLine(to: CGPoint(x: clip.maxX, y: y))
+        }
+        ctx.strokePath()
+    }
+
+    static func gridLines(in view: MapViewport, vertical: (CGFloat) -> Void, horizontal: (CGFloat) -> Void) {
+        let step = [0.05,0.1,0.25,0.5,1,2,5,10,15,30,45,60,90].first { $0 * view.scale >= 56 } ?? 90
+        let extent = view.extent
+        for x in stride(from: ceil(extent.minX / step) * step, through: extent.maxX, by: step) {
+            vertical(view.screen(CGPoint(x: x, y: 0)).x)
         }
         let north = AtlasProjection.unproject(CGPoint(x: 0, y: max(-AtlasProjection.polarY, extent.minY)))?.latitude ?? 90
         let south = AtlasProjection.unproject(CGPoint(x: 0, y: min(AtlasProjection.polarY, extent.maxY)))?.latitude ?? -90
         for lat in stride(from: ceil(south / step) * step, through: north, by: step) {
-            let p = view.screen(CGPoint(x: 0, y: -AtlasProjection.northing(lat))).y
-            ctx.move(to: CGPoint(x: clip.minX, y: p))
-            ctx.addLine(to: CGPoint(x: clip.maxX, y: p))
+            horizontal(view.screen(CGPoint(x: 0, y: -AtlasProjection.northing(lat))).y)
         }
-        ctx.strokePath()
     }
 
     static func route(_ chart: PhoneChartRoute, in ctx: CGContext, view: MapViewport, ink: PhoneChartInk,
@@ -123,6 +146,23 @@ enum PhoneChartArtwork {
         }
     }
 
+    static let worldLabels: [(String,Double,Double,Bool)] = [
+        ("EUROPE",22,53,false), ("ASIA",85,49,false), ("AFRICA",20,6,false),
+        ("N. AMERICA",-103,47,false), ("S. AMERICA",-61,-13,false), ("OCEANIA",135,-24,false),
+        ("Pacific Ocean",-143,-7,true), ("Atlantic Ocean",-39,22,true), ("Indian Ocean",72,-22,true)]
+
+    static func labelBox(at p: CGPoint, size: CGSize, badge: Bool, safe: CGRect, taken: [CGRect]) -> CGRect? {
+        let candidates = badge ? [CGPoint(x: p.x, y: p.y - size.height/2 - 8),
+                                  CGPoint(x: p.x, y: p.y + size.height/2 + 8),
+                                  CGPoint(x: p.x + size.width/2 + 8, y: p.y),
+                                  CGPoint(x: p.x - size.width/2 - 8, y: p.y)] : [p]
+        for center in candidates {
+            let box = CGRect(x: center.x-size.width/2, y: center.y-size.height/2, width: size.width, height: size.height)
+            if safe.contains(box), !taken.contains(where: { $0.intersects(box.insetBy(dx: -4, dy: -3)) }) { return box }
+        }
+        return nil
+    }
+
     static func labels(in ctx: CGContext, view: MapViewport, plate: PhoneChartPlate, ink: PhoneChartInk,
                        visited: Set<String>, priority: [AtlasRouteStop], obstacles: [CGRect], fontScale: CGFloat,
                        prefectureLabels: Bool = false) {
@@ -138,14 +178,7 @@ enum PhoneChartArtwork {
             let measured = (name as NSString).size(withAttributes: attr)
             let size = CGSize(width: min(ceil(measured.width), view.size.width * 0.48) + (badge ? 15 : 2),
                               height: ceil(font.lineHeight) + (badge ? 5 : 1))
-            let candidates = badge ? [CGPoint(x: p.x, y: p.y - size.height/2 - 8),
-                                      CGPoint(x: p.x, y: p.y + size.height/2 + 8),
-                                      CGPoint(x: p.x + size.width/2 + 8, y: p.y),
-                                      CGPoint(x: p.x - size.width/2 - 8, y: p.y)] : [p]
-            for c in candidates {
-                let box = CGRect(x: c.x-size.width/2, y: c.y-size.height/2, width:size.width, height:size.height)
-                let padded = box.insetBy(dx: -4, dy: -3)
-                guard safe.contains(box), !taken.contains(where: { $0.intersects(padded) }) else { continue }
+            if let box = labelBox(at: p, size: size, badge: badge, safe: safe, taken: taken) {
                 if badge {
                     let edge = CGPoint(x: min(box.maxX, max(box.minX, p.x)), y: min(box.maxY, max(box.minY, p.y)))
                     ctx.setLineWidth(0.8)
@@ -158,8 +191,7 @@ enum PhoneChartArtwork {
                     ctx.fillEllipse(in: CGRect(x: p.x-1.8, y: p.y-1.8, width: 3.6, height: 3.6))
                 }
                 (name as NSString).draw(in: box.insetBy(dx: badge ? 5 : 0, dy: badge ? 2 : 0), withAttributes: attr)
-                taken.append(padded)
-                break
+                taken.append(box.insetBy(dx: -4, dy: -3))
             }
         }
         let ui = UIFont.systemFont(ofSize: 12 * fontScale, weight: .semibold)
@@ -167,11 +199,7 @@ enum PhoneChartArtwork {
             label(stop.name, at: view.nearestScreen(AtlasProjection.project(stop.coordinate)), font: ui, color: ink.text, badge: true)
         }
         if view.scale < 9 {
-            let labels: [(String,Double,Double,Bool)] = [
-                ("EUROPE",22,53,false), ("ASIA",85,49,false), ("AFRICA",20,6,false),
-                ("N. AMERICA",-103,47,false), ("S. AMERICA",-61,-13,false), ("OCEANIA",135,-24,false),
-                ("Pacific Ocean",-143,-7,true), ("Atlantic Ocean",-39,22,true), ("Indian Ocean",72,-22,true)]
-            for (title,lon,lat,ocean) in labels {
+            for (title,lon,lat,ocean) in worldLabels {
                 let p = view.nearestScreen(AtlasProjection.project(GeoPoint(longitude: lon, latitude: lat)))
                 let font = ocean ? UIFont(name: "Georgia-Italic", size: 12 * fontScale) ?? ui : UIFont.systemFont(ofSize: 10 * fontScale, weight: .semibold)
                 label(title, at: p, font: font, color: ocean ? ink.seaLabel : ink.landLabel)
