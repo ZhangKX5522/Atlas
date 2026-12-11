@@ -82,18 +82,17 @@ final class PhoneMapFramePerformanceTests: XCTestCase {
             else { canvas.apply(.locate(AtlasRouteStop(name: "Wuhan", latitude: 30.59, longitude: 114.30))) }
             try await Task.sleep(for: .milliseconds(450))
             let original = canvas.camera
+            pan.displacement = .zero
             pan.phase = .began
             _ = canvas.perform(action, with: pan)
             var anchor: Double?
-            var previous: CGFloat = 0
             var moved = false
             let probe = FrameProbe()
             probe.advance = { timestamp in
                 let start = anchor ?? timestamp
                 anchor = start
                 let displacement = sin((timestamp - start) * .pi) * canvas.bounds.width * 0.66
-                pan.displacement = CGPoint(x: displacement - previous, y: 0)
-                previous = displacement
+                pan.displacement = CGPoint(x: displacement, y: 0)
                 pan.phase = .changed
                 _ = canvas.perform(action, with: pan)
                 if abs(canvas.camera.center.x - original.center.x) > 0.5 { moved = true }

@@ -12,8 +12,7 @@ final class AtlasPhoneUITests: XCTestCase {
     }
 
     private func capture(_ app: XCUIApplication, _ name: String) {
-        let window = app.windows.firstMatch.frame
-        let screenshot = window.width > window.height ? XCUIScreen.main.screenshot() : app.screenshot()
+        let screenshot = app.windows.firstMatch.screenshot()
         let shot = XCTAttachment(screenshot: screenshot)
         shot.name = name
         shot.lifetime = .keepAlways
@@ -63,7 +62,7 @@ final class AtlasPhoneUITests: XCTestCase {
                 if filename.firstMatch.exists { return true }
                 // Some OS releases draw the system-owned sheet without exposing its preview in the app's AX tree.
                 // Read only its file header, above the share destinations.
-                guard let screen = XCUIScreen.main.screenshot().image.cgImage else { return false }
+                guard let screen = app.windows.firstMatch.screenshot().image.cgImage else { return false }
                 let text = VNRecognizeTextRequest()
                 text.recognitionLanguages = ["zh-Hans", "en-US"]
                 text.regionOfInterest = CGRect(x: 0.1, y: 0.76, width: 0.8, height: 0.22)

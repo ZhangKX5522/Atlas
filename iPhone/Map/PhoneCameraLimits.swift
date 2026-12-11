@@ -24,6 +24,14 @@ struct PhoneCameraLimits {
                          zoom: zoom)
     }
 
+    /// Distance to the approaching pole in points of screen travel.
+    func remainingTravel(_ camera: MapCamera, toward direction: CGFloat) -> CGFloat {
+        guard camera.zoom > minimumZoom else { return 0 }
+        let scale = baseScale * camera.zoom
+        let distance = AtlasProjection.polarY + (direction > 0 ? camera.center.y : -camera.center.y)
+        return max(0, distance * scale - size.height / 2)
+    }
+
     func panned(_ camera: MapCamera, by translation: CGPoint) -> MapCamera {
         var target = camera
         let scale = baseScale * camera.zoom
