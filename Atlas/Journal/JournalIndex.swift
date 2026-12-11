@@ -1,5 +1,17 @@
 import Foundation
 
+extension Visit {
+    func journeySummary(in journeys: [Journey]) -> String? {
+        journeySummary(primaryName: journeys.first { $0.id == journeyID }?.name)
+    }
+
+    fileprivate func journeySummary(primaryName: String?) -> String? {
+        guard let primaryName else { return nil }
+        let count = journeyIDs.count
+        return count > 1 ? "\(primaryName) 等 \(count) 段旅行" : primaryName
+    }
+}
+
 struct PlaceGroup: Identifiable {
     let id: String
     let name: String
@@ -62,9 +74,13 @@ struct JournalIndex {
             .count
         continents = Dictionary(grouping: countries.filter { !$0.subtitle.isEmpty }, by: \.subtitle)
             .mapValues(\.count)
-        visitsByJourney = Dictionary(grouping: timeline.filter { $0.journeyID != nil }, by: { $0.journeyID! })
-            .mapValues { Array($0.reversed()) }
-        let grouped = visitsByJourney
+        // A stop can be in more than one journal. Only expand the membership
+        // here, after computing the timeline and regional statistics once.
+        var grouped: [UUID: [Visit]] = [:]
+        for visit in timeline.reversed() {
+            for id in visit.journeyIDs { grouped[id, default: []].append(visit) }
+        }
+        visitsByJourney = grouped
         journeyByID = Dictionary(uniqueKeysWithValues: journeys.map { ($0.id, $0) })
         orderedJourneys = journeys.sorted {
             let a = grouped[$0.id]?.first?.arrival ?? $0.createdAt
@@ -81,6 +97,10 @@ struct JournalIndex {
                 })
         }
         photosCount = visits.reduce(0) { $0 + $1.photos.count }
+    }
+
+    func journeySummary(for visit: Visit) -> String? {
+        visit.journeySummary(primaryName: visit.journeyID.flatMap { journeyByID[$0]?.name })
     }
 
     private static func order(_ a: PlaceGroup, _ b: PlaceGroup) -> Bool {

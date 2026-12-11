@@ -63,21 +63,30 @@ final class JournalIndexTests: XCTestCase {
 
     func testPortableGeoJSONKeepsCoordinatesAndCivilDates() throws {
         let trip = Journey(name: "Pacific")
+        let collection = Journey(name: "Islands")
         var stop = sample(
             "Honolulu", region: "USA", country: "USA", city: "Honolulu", journey: trip.id, order: 0)
+        stop.journeyIDs.insert(collection.id)
         stop.longitude = -157.8583
         stop.latitude = 21.3069
         stop.tags = ["ocean"]
         stop.arrival = Date(timeIntervalSince1970: 86_400)
-        let data = try GeoJSONExport.data([stop], journeys: [trip])
+        let data = try GeoJSONExport.data([stop], journeys: [trip, collection])
         let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual(root["type"] as? String, "FeatureCollection")
+        XCTAssertEqual((root["features"] as? [[String: Any]])?.count, 1)
         let item = try XCTUnwrap((root["features"] as? [[String: Any]])?.first)
         let g = try XCTUnwrap(item["geometry"] as? [String: Any])
         let props = try XCTUnwrap(item["properties"] as? [String: Any])
         XCTAssertEqual(g["coordinates"] as? [Double], [-157.8583, 21.3069])
         XCTAssertEqual(props["arrival"] as? String, "1970-01-02")
         XCTAssertEqual(props["journey"] as? String, "Pacific")
+        XCTAssertEqual(props["journey_ids"] as? [String], [trip.id.uuidString, collection.id.uuidString])
+        XCTAssertEqual(props["journeys"] as? [String], ["Pacific", "Islands"])
+        stop.journeyID = collection.id
+        XCTAssertEqual(stop.journeyIDs, [trip.id, collection.id])
+        stop.journeyID = nil
+        XCTAssertTrue(stop.journeyIDs.isEmpty)
     }
 
     func testTimestampAndTravelDayAtShanghaiMidnight() throws {

@@ -235,16 +235,13 @@ enum MapMarginalia {
         }
         if zoom >= 1.85 {
             for feature in plate.labelFeatures(visited: visited) {
-                let isPrefecture = feature.region.kind == .prefecture
                 let isVisited = visited.contains(feature.region.id)
-                guard !isPrefecture || zoom >= 8,
-                      feature.primaryBounds.width * view.scale > (replaying && !isVisited ? 58 : 25) else { continue }
-                if feature.region.id == selected || (feature.region.id == "CHN" && zoom >= 8) { continue }
-                let name = isPrefecture ? feature.region.name : feature.region.englishName
+                guard feature.primaryBounds.width * view.scale > (replaying && !isVisited ? 58 : 25) else { continue }
+                if feature.region.id == selected || (feature.region.id == "CHN" && view.showsPrefectureDetail) { continue }
                 let point = view.nearestScreen(AtlasProjection.project(feature.region.center))
                 guard chart.contains(point) else { continue }
-                let font = NSFont.systemFont(ofSize: (isPrefecture ? 10 : 11.5) * lettering.textScale, weight: isVisited ? .semibold : .medium)
-                place(name, point, font, isVisited ? inks.visitedText : inks.landText, isPrefecture ? 0.5 : 0.15)
+                let font = NSFont.systemFont(ofSize: 11.5 * lettering.textScale, weight: isVisited ? .semibold : .medium)
+                place(feature.region.englishName, point, font, isVisited ? inks.visitedText : inks.landText, 0.15)
             }
         }
     }

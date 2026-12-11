@@ -10,6 +10,7 @@ struct PhoneMapScreen: View {
     let catalog: GeoCatalog
     @ObservedObject var library: TravelLibrary
     @ObservedObject var state: PhoneState
+    @EnvironmentObject private var location: PhoneLocation
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var systemReduce
@@ -23,6 +24,8 @@ struct PhoneMapScreen: View {
     @State private var story: PhoneMapStory?
     @State private var share: PhoneMapShare?
     @State private var preparingShare = false
+    @State private var locationSettings = false
+    @State private var suggestedPlace: GeoPlace?
     @State private var frames: [String: CGRect] = [:]
 
     init(catalog: GeoCatalog, library: TravelLibrary, state: PhoneState) {
@@ -89,8 +92,61 @@ struct PhoneMapScreen: View {
             .onPreferenceChange(PhoneMapFrames.self) { if frames != $0 { frames = $0 } }
         }
         .sheet(item: $share) { item in PhoneMapShareSheet(file: item.url) }
+        .sheet(isPresented: $locationSettings) {
+            NavigationStack {
+                List {
+                    PhoneLocationSection(library: library, showsHeader: false) { place in
+                        locationSettings = false
+                        state.showPlace(place)
+                    }
+                }
+                .scrollContentBackground(.hidden).background(PhoneInk.paper)
+                .navigationTitle("到访提醒").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { locationSettings = false }
+                    }
+                }
+            }
+            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(location.enabled ? 340 : 300), .large])
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(item: discoveryBinding) { place in
+            if let region = catalog.regionsByID[place.regionID] {
+                PhoneLocationPrompt(place: place, region: region, library: library) { savedPlace in
+                    suggestedPlace = nil
+                    state.showPlace(savedPlace)
+                } skip: {
+                    location.skip(place)
+                    suggestedPlace = nil
+                }
+            }
+        }
+        .task(id: discovery) {
+            guard let place = discovery else { suggestedPlace = nil; return }
+            // Let a dismissed editor or sharing sheet finish its transition first.
+            do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+            guard !Task.isCancelled else { return }
+            suggestedPlace = place
+        }
         .onChange(of: library.visits) { _, _ in refreshJournal() }
         .onChange(of: library.journeys) { _, _ in refreshJournal() }
+    }
+
+    private var discovery: GeoPlace? {
+        guard state.tab == .map, phase == .active, state.sheet == nil, state.selected == nil,
+              state.mapRequest == nil, story == nil, state.routeID == nil, share == nil, !preparingShare,
+              !locationSettings, !library.isWorking, library.errorMessage == nil,
+              case .found(let place) = location.status,
+              location.shouldSuggest(place, visits: library.visits) else { return nil }
+        return place
+    }
+
+    private var discoveryBinding: Binding<GeoPlace?> {
+        Binding(get: { suggestedPlace }, set: { new in
+            if new == nil, let suggestedPlace, suggestedPlace == discovery { location.skip(suggestedPlace) }
+            suggestedPlace = new
+        })
     }
 
     private func refreshJournal() {
@@ -132,6 +188,9 @@ struct PhoneMapScreen: View {
             if !index.visitedIDs.isEmpty {
                 Button { send(.fitVisited) } label: { Label("定位所有足迹", systemImage: "scope") }
             }
+            Button { locationSettings = true } label: {
+                Label("自动发现新地区", systemImage: location.enabled ? "location.fill" : "location")
+            }.accessibilityIdentifier("phone.map.discover")
             Menu {
                 ForEach(AtlasExportScope.allCases, id: \.self) { scope in
                     Button(scope.title) { send(.exportPNG(scope)) }

@@ -3,7 +3,7 @@ import Foundation
 /// One writer per operation. SQLite serializes concurrent writers; photos and metadata commit together.
 final class LibraryDatabase {
     private static let applicationID = 0x41544C53 // "ATLS"
-    private static let version = 2
+    private static let version = 3
     private let db: SQLiteConnection
     let url: URL
     private let encoder = JSONEncoder()
@@ -25,7 +25,7 @@ final class LibraryDatabase {
             guard application == String(Self.applicationID), (1...Self.version).contains(version) else {
                 throw LibraryError.message("无法识别资料库，或它由更新版本的 Atlas 创建。原文件将保留。")
             }
-            if version == 1 && !archive { try db.transaction { try createIndices() } }
+            if version < Self.version && !archive { try db.transaction { try createIndices() } }
         }
         if !archive { try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
     }
@@ -54,6 +54,16 @@ final class LibraryDatabase {
         try db.execute("CREATE INDEX IF NOT EXISTS visits_by_country ON visits(country_id)")
         try db.execute("CREATE INDEX IF NOT EXISTS visits_by_journey_day ON visits(journey_id, arrival)")
         try db.execute("CREATE INDEX IF NOT EXISTS images_by_hash ON visit_images(hash)")
+        // A visit keeps its original journey_id. Additional memberships need their
+        // own reverse lookup and foreign keys, without copying any image data.
+        try db.execute("""
+            CREATE TABLE IF NOT EXISTS additional_journeys (
+                visit_id TEXT NOT NULL REFERENCES visits(id) ON DELETE CASCADE,
+                journey_id TEXT NOT NULL REFERENCES journeys(id),
+                PRIMARY KEY (visit_id, journey_id)
+            )
+            """)
+        try db.execute("CREATE INDEX IF NOT EXISTS additional_by_journey ON additional_journeys(journey_id)")
         try db.execute("PRAGMA user_version = \(Self.version)")
     }
 
@@ -82,17 +92,52 @@ final class LibraryDatabase {
     }
 
     func save(_ input: Journey) throws -> Journey {
+        try db.transaction { try saveJourney(input) }
+    }
+
+    private func saveJourney(_ input: Journey, allowRetry: Bool = false) throws -> Journey {
         var journey = try RecordValidation.journey(input)
-        try db.transaction {
-            let previous: [Journey] = try documents("SELECT id, document FROM journeys WHERE id = ?", [.string(journey.id.uuidString)])
-            if let original = previous.first {
-                guard original.updatedAt == journey.updatedAt else { throw conflict }
-                journey.createdAt = original.createdAt
+        let previous: [Journey] = try documents("SELECT id, document FROM journeys WHERE id = ?", [.string(journey.id.uuidString)])
+        if let original = previous.first {
+            if allowRetry, original.createdAt == journey.createdAt,
+               original.name == journey.name, original.notes == journey.notes {
+                return original
             }
-            journey.updatedAt = Date()
-            try put(journey)
+            guard original.updatedAt == journey.updatedAt else { throw conflict }
+            journey.createdAt = original.createdAt
         }
+        journey.updatedAt = Date()
+        try put(journey)
         return journey
+    }
+
+    /// A nil baseline describes a new journal. A stale edit must not silently
+    /// drop a stop that another writer added while the picker was open.
+    func save(_ input: Journey, including selection: Set<UUID>, baseline: Set<UUID>?) throws
+        -> (journeys: [Journey], visits: [Visit]) {
+        try db.transaction {
+            var stops = try visits()
+            let members = Set(stops.lazy.filter { $0.journeyIDs.contains(input.id) }.map(\.id))
+            let unchanged = selection == members
+            if let baseline {
+                guard try db.string("SELECT id FROM journeys WHERE id = ?", [.string(input.id.uuidString)]) != nil,
+                      baseline == members || unchanged else { throw conflict }
+            }
+            let journey = try saveJourney(input, allowRetry: unchanged)
+            var changes = members.symmetricDifference(selection)
+            for index in stops.indices where changes.remove(stops[index].id) != nil {
+                if selection.contains(stops[index].id) {
+                    stops[index].journeyIDs.insert(journey.id)
+                } else {
+                    stops[index].journeyIDs.remove(journey.id)
+                }
+                try updateMembership(&stops[index])
+            }
+            guard changes.isEmpty else {
+                throw LibraryError.message("所选到访已被删除，请重新选择记录。")
+            }
+            return (try journeys(), stops)
+        }
     }
 
     private func put(_ journey: Journey) throws {
@@ -117,9 +162,10 @@ final class LibraryDatabase {
             guard !candidates.contains(where: visit.duplicates) else {
                 throw LibraryError.message("已存在内容相同的到访。这次保存未更改资料库。")
             }
-            if let journeyID = visit.journeyID,
-               try db.string("SELECT id FROM journeys WHERE id = ?", [.string(journeyID.uuidString)]) == nil {
-                throw LibraryError.message("所属旅行已被移除。请重新选择旅行。")
+            for journeyID in visit.journeyIDs {
+                guard try db.string("SELECT id FROM journeys WHERE id = ?", [.string(journeyID.uuidString)]) != nil else {
+                    throw LibraryError.message("所属旅行已被移除。请重新选择旅行。")
+                }
             }
             for asset in newPhotos where visit.photos.contains(asset.photo) {
                 try PhotoAsset.validate(asset.data)
@@ -151,10 +197,27 @@ final class LibraryDatabase {
             """, [.string(visit.id.uuidString), .string(visit.regionID), .string(visit.countryID),
                   .real(visit.arrival.timeIntervalSince1970), visit.journeyID.map { .string($0.uuidString) } ?? .null,
                   .blob(try encoder.encode(visit))])
+        try indexAdditionalJourneys(visit)
         try db.execute("DELETE FROM visit_images WHERE visit_id = ?", [.string(visit.id.uuidString)])
         for photo in visit.photos {
             try db.execute("INSERT INTO visit_images(visit_id, hash) VALUES(?, ?)", [.string(visit.id.uuidString), .string(photo.id)])
         }
+    }
+
+    private func indexAdditionalJourneys(_ visit: Visit) throws {
+        try db.execute("DELETE FROM additional_journeys WHERE visit_id = ?", [.string(visit.id.uuidString)])
+        for id in visit.additionalJourneyIDs ?? [] {
+            try db.execute("INSERT INTO additional_journeys(visit_id, journey_id) VALUES(?, ?)",
+                           [.string(visit.id.uuidString), .string(id.uuidString)])
+        }
+    }
+
+    private func updateMembership(_ visit: inout Visit) throws {
+        visit.updatedAt = Date()
+        try db.execute("UPDATE visits SET journey_id = ?, document = ? WHERE id = ?",
+                       [visit.journeyID.map { .string($0.uuidString) } ?? .null,
+                        .blob(try encoder.encode(visit)), .string(visit.id.uuidString)])
+        try indexAdditionalJourneys(visit)
     }
 
     func deleteVisit(_ id: UUID) throws {
@@ -170,11 +233,13 @@ final class LibraryDatabase {
 
     func deleteJourney(_ id: UUID) throws {
         try db.transaction {
-            let records: [Visit] = try documents("SELECT id, document FROM visits WHERE journey_id = ?", [.string(id.uuidString)])
+            let records: [Visit] = try documents("""
+                SELECT id, document FROM visits WHERE journey_id = ?
+                OR id IN (SELECT visit_id FROM additional_journeys WHERE journey_id = ?)
+                """, [.string(id.uuidString), .string(id.uuidString)])
             for var visit in records {
-                visit.journeyID = nil
-                visit.updatedAt = Date()
-                try put(visit)
+                visit.journeyIDs.remove(id)
+                try updateMembership(&visit)
             }
             try db.execute("DELETE FROM journeys WHERE id = ?", [.string(id.uuidString)])
         }
@@ -261,7 +326,7 @@ final class LibraryDatabase {
         let visits = try source.visits()
         let journeyIDs = Set(journeys.map(\.id))
         guard journeyIDs.count == journeys.count, Set(visits.map(\.id)).count == visits.count,
-              visits.allSatisfy({ $0.journeyID.map { journeyIDs.contains($0) } ?? true }) else {
+              visits.allSatisfy({ $0.journeyIDs.isSubset(of: journeyIDs) }) else {
             throw LibraryError.message("备份中的记录重复或缺少所属旅行。")
         }
         // Validate each original just once, with a single blob in memory. This read

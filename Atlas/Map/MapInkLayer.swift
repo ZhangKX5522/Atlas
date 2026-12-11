@@ -313,10 +313,8 @@ private final class MapGlyphLayout {
     }
     private weak var source: MapPlate?
     private var countries: [RegionLabel] = []
-    private var regional: [RegionLabel] = []
     private var nearby: [RegionLabel] = []
     private var coverage = CGRect.null
-    private var showsCities = false
 
     private var paper: Bool?
     private var fontScale: CGFloat = 0
@@ -330,7 +328,6 @@ private final class MapGlyphLayout {
         if source !== plate {
             source = plate
             countries = plate.countries.map(RegionLabel.init)
-            regional = plate.cities.map(RegionLabel.init) + countries.filter { $0.feature.region.id != "CHN" }
             coverage = .null
         }
         if paper != ink.paper || self.fontScale != fontScale || self.displayScale != displayScale ||
@@ -388,18 +385,19 @@ private final class MapGlyphLayout {
                 label(name, view.nearestScreen(point), ocean ? .ocean : .continent)
             }
         } else {
-            let includeCities = view.scale > 35
             let extent = view.extent
-            if includeCities != showsCities || !coverage.contains(extent) {
-                showsCities = includeCities
+            if !coverage.contains(extent) {
                 coverage = extent.insetBy(dx: -extent.width * 0.35, dy: -extent.height * 0.35)
-                nearby = (includeCities ? regional : countries).filter { candidate in
+                nearby = countries.filter { candidate in
                     let x = AtlasProjection.nearestLongitude(candidate.center.x, to: coverage.midX)
                     return coverage.contains(CGPoint(x: x, y: candidate.center.y))
                 }
             }
             for candidate in nearby where candidate.feature.bounds.width * view.scale >= 32 {
                 let region = candidate.feature.region
+                // The administrative mesh carries the detail. Only explicit
+                // selections, search results and journey stops name cities.
+                if region.id == "CHN" && view.showsPrefectureDetail { continue }
                 label(region.name, view.nearestScreen(candidate.center), visited.contains(region.id) ? .visited : .country)
             }
         }

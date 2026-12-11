@@ -49,7 +49,8 @@ struct PhoneJournalScreen: View {
 
     @ViewBuilder private func journeyList(_ index: JournalIndex) -> some View {
         if index.orderedJourneys.isEmpty {
-            PhoneJournalEmpty(symbol: "book.pages", title: "把沿途的几站收在一起", detail: "先给旅行取个名字，再记下每一站的日期、照片和见闻。",
+            PhoneJournalEmpty(symbol: "book.pages", title: "把沿途的几站收在一起",
+                              detail: library.visits.isEmpty ? "给旅行取个名字，记下沿途的每一站。" : "可以从已有的到访记录中挑选，也可以从第一站写起。",
                               action: "新建旅行") { state.editJourney(nil) }
         } else {
             ForEach(index.orderedJourneys) { journey in
@@ -102,7 +103,7 @@ struct PhoneJournalScreen: View {
                     Text(String(year)).font(.system(.title, design: .serif)).monospacedDigit()
                         .padding(.top, 12).accessibilityAddTraits(.isHeader)
                     ForEach(groups[year] ?? []) { v in
-                        PhoneVisitRow(visit: v, subtitle: [v.countryName, v.journeyID.flatMap { index.journeyByID[$0]?.name }]
+                        PhoneVisitRow(visit: v, subtitle: [v.countryName, index.journeySummary(for: v)]
                             .compactMap { $0 }.joined(separator: " · ")) { state.showVisit(v) }
                     }
                 }
@@ -176,6 +177,7 @@ private struct PhoneJourneyDetail: View {
     @ObservedObject var library: TravelLibrary
     @ObservedObject var state: PhoneState
     @State private var deleting = false
+    @State private var organizing = false
     @State private var error: String?
 
     var body: some View {
@@ -225,9 +227,19 @@ private struct PhoneJourneyDetail: View {
                     }
                 }
                 .background(PhoneInk.paper).navigationTitle("旅行").navigationBarTitleDisplayMode(.inline)
+                .sheet(isPresented: $organizing) {
+                    JourneyVisitPicker(visits: library.visits, journeys: library.journeys,
+                                       selection: library.visitIDs(in: journey), actionTitle: "保存") { ids in
+                        try await library.saveFromEditor(journey, including: ids)
+                    }
+                }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
+                            if !library.visits.isEmpty {
+                                Button { organizing = true } label: { Label("整理到访", systemImage: "checklist") }
+                                    .accessibilityIdentifier("journey.organize")
+                            }
                             Button { state.editJourney(journey) } label: { Label("编辑旅行", systemImage: "pencil") }
                             Button(role: .destructive) { deleting = true } label: { Label("删除旅行", systemImage: "trash") }
                         } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("旅行操作")

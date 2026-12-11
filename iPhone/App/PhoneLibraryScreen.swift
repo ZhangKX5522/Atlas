@@ -11,6 +11,7 @@ private struct ArchiveExport: Identifiable {
 
 struct PhoneLibraryScreen: View {
     @ObservedObject var library: TravelLibrary
+    @ObservedObject var state: PhoneState
     @AppStorage("atlas.appearance") private var appearance = "system"
     @AppStorage("atlas.reduceMotion") private var reduceMotion = false
     @State private var exporting: ArchiveExport?
@@ -42,6 +43,7 @@ struct PhoneLibraryScreen: View {
                 } header: { Text("旅行资料") } footer: {
                     Text("旅行、到访和照片原件都保存在本机。完整备份可以在 iPhone 和 Mac 之间互相恢复。")
                 }.disabled(library.isWorking).listRowBackground(PhoneInk.surface)
+                PhoneLocationSection(library: library, saved: state.showPlace)
                 Section {
                     Picker("外观", selection: $appearance) {
                         Text("跟随系统").tag("system")

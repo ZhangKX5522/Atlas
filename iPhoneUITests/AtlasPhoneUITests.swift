@@ -138,6 +138,56 @@ final class AtlasPhoneUITests: XCTestCase {
         app.buttons["visit.cancel"].tap()
     }
 
+    func testCollectExistingVisitsAndReviewLocationPreferences() {
+        continueAfterFailure = false
+        let app = launch(UUID())
+        let search = app.buttons["phone.map.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 15))
+        for (query, id) in [("Shanghai", "CN-310000"), ("Japan", "JPN")] {
+            search.tap()
+            let field = app.textFields["search.query"]
+            XCTAssertTrue(field.waitForExistence(timeout: 6))
+            field.tap()
+            field.typeText(query)
+            let match = app.buttons["search.result." + id]
+            XCTAssertTrue(match.waitForExistence(timeout: 6))
+            match.tap()
+            let record = app.buttons["phone.map.recordPlace"]
+            XCTAssertTrue(record.waitForExistence(timeout: 6))
+            record.tap()
+            let save = app.buttons["visit.save"]
+            XCTAssertTrue(save.waitForExistence(timeout: 6))
+            save.tap()
+            XCTAssertTrue(save.waitForNonExistence(timeout: 6))
+        }
+        app.tabBars.buttons["手记"].tap()
+        app.buttons["新建旅行"].firstMatch.tap()
+        let name = app.descendants(matching: .any).matching(identifier: "journey.name").firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 6))
+        name.tap()
+        name.typeText("East Asia")
+        app.buttons["journey.import"].tap()
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'journey.import.row.'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 6))
+        XCTAssertEqual(rows.count, 2)
+        app.buttons["journey.import.all"].tap()
+        capture(app, "Choose-existing-visits")
+        app.buttons["journey.import.apply"].tap()
+        XCTAssertTrue(rows.firstMatch.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["journey.import"].label.contains("2 站"))
+        capture(app, "New-journey-map")
+        app.buttons["journey.save"].tap()
+        XCTAssertTrue(app.buttons["phone.journey.replay"].waitForExistence(timeout: 8))
+        app.tabBars.buttons["地图"].tap()
+        app.buttons["phone.map.menu"].tap()
+        let discover = app.buttons["phone.map.discover"]
+        XCTAssertTrue(discover.waitForExistence(timeout: 6))
+        discover.tap()
+        XCTAssertTrue(app.switches["location.enabled"].firstMatch.waitForExistence(timeout: 6))
+        capture(app, "Region-discovery-preferences")
+    }
+
     func testWriteTwoStopsFollowRouteAndReopenTheJournal() throws {
         let session = UUID()
         let app = launch(session)

@@ -31,6 +31,7 @@ final class MapBasemapLayer: NSObject {
     private let terrainMap = CALayer()
     private let bordersMap = CALayer()
     private let overviews = CALayer()
+    private let details = CALayer()
     private var overviewCopies: [Int: CALayer] = [:]
     private var overview: CGImage?
     private var catalogID: ObjectIdentifier?
@@ -39,7 +40,10 @@ final class MapBasemapLayer: NSObject {
     private var palette: TilePalette?
     private var cityExtent = CGRect.null
     private var coverage: Coverage?
-    private var shown: [Placement: TileLayers] = [:]
+    private var target: TileLevel?
+    private var displayed: TileLevel?
+    private var retiring: TileLevel?
+    private var reduced = false
     private var cache: [TileKey: TileImage] = [:]
     private var lastUse: [TileKey: Int] = [:]
     private var sequence = 0
@@ -54,15 +58,16 @@ final class MapBasemapLayer: NSObject {
         NotificationCenter.default.addObserver(self, selector: #selector(trimForMemoryPressure),
                                                name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         #endif
-        for layer in [terrainMap, bordersMap, overviews] { layer.anchorPoint = .zero }
+        for layer in [terrainMap, bordersMap, overviews, details] { layer.anchorPoint = .zero }
         terrain.masksToBounds = true
         cityBorders.masksToBounds = true
         terrain.addSublayer(terrainMap)
         cityBorders.addSublayer(bordersMap)
         terrainMap.addSublayer(overviews)
+        terrainMap.addSublayer(details)
     }
 
-    func update(plate: MapPlate, view: MapViewport, paper: Bool, displayScale: CGFloat) {
+    func update(plate: MapPlate, view: MapViewport, paper: Bool, displayScale: CGFloat, reduced: Bool = false) {
         guard view.size.width > 0, view.size.height > 0 else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -113,16 +118,38 @@ final class MapBasemapLayer: NSObject {
             }
         }
 
+        if reduced && !self.reduced {
+            retiring?.remove()
+            retiring = nil
+            displayed?.finishTransitions()
+        }
+        self.reduced = reduced
+        // Opacity tracks the camera in either direction, without a delayed
+        // animation catching up to the fingers when they reverse direction.
+        cityBorders.opacity = Self.blend(view.scale, over: 10...14)
+        details.opacity = overview == nil ? 1 : Self.blend(view.scale, over: 14...22)
         let next = Coverage(view: view, displayScale: displayScale, hasOverview: overview != nil)
         guard coverage != next else { return }
         coverage = next
-        updateTiles(next)
+        guard let next else {
+            discardLevels()
+            return
+        }
+        if target?.resolution != next.resolution {
+            target = displayed?.resolution == next.resolution ? displayed : TileLevel(next.resolution)
+        }
+        if let target { updateTiles(next, in: target) }
+    }
+
+    private static func blend(_ scale: CGFloat, over range: ClosedRange<CGFloat>) -> Float {
+        let t = min(1, max(0, (scale - range.lowerBound) / (range.upperBound - range.lowerBound)))
+        return Float(t * t * (3 - 2 * t))
     }
 
     #if os(iOS)
     @objc private func trimForMemoryPressure() {
         // Tiles that are on screen stay attached, so a memory warning never blanks the map.
-        let visible = Set(shown.keys.map(\.key))
+        let visible = Set(target?.tiles.keys.map(\.key) ?? [])
         for (key, image) in cache where !visible.contains(key) {
             cache.removeValue(forKey: key)
             lastUse.removeValue(forKey: key)
@@ -135,44 +162,49 @@ final class MapBasemapLayer: NSObject {
 
     /// Release detail textures when the map is offscreen.
     func suspend() {
-        loading?.cancel()
-        loading = nil
-        remaining.removeAll()
-        coverage = nil
-        for layers in shown.values { layers.remove() }
-        shown.removeAll()
+        discardLevels()
         cache.removeAll()
         lastUse.removeAll()
         cacheCost = 0
     }
 
-    private func updateTiles(_ area: Coverage?) {
+    private func discardLevels() {
+        loading?.cancel()
+        loading = nil
+        remaining.removeAll()
+        coverage = nil
+        displayed?.remove()
+        retiring?.remove()
+        displayed = nil
+        retiring = nil
+        target = nil
+    }
+
+    private func updateTiles(_ area: Coverage, in level: TileLevel) {
         var visible: Set<Placement> = []
-        if let area {
-            for row in area.rows {
-                for column in area.columns {
-                    let placement = Placement(level: area.level, column: column, row: row,
-                                              pixels: area.pixels, terrain: area.terrain)
-                    if area.terrain || placement.key.rect.intersects(cityExtent) {
-                        visible.insert(placement)
-                    }
+        for row in area.rows {
+            for column in area.columns {
+                let placement = Placement(level: area.level, column: column, row: row,
+                                          pixels: area.pixels, terrain: area.terrain)
+                if area.terrain || placement.key.rect.intersects(cityExtent) {
+                    visible.insert(placement)
                 }
             }
         }
-        for (placement, layers) in shown where !visible.contains(placement) {
+        for (placement, layers) in level.tiles where !visible.contains(placement) {
             layers.remove()
-            shown.removeValue(forKey: placement)
+            level.tiles.removeValue(forKey: placement)
         }
 
         var needed: Set<TileKey> = []
         for placement in visible {
             let key = placement.key
             let layers: TileLayers
-            if let current = shown[placement] {
+            if let current = level.tiles[placement] {
                 layers = current
             } else {
-                layers = TileLayers(placement: placement, terrainMap: terrainMap, bordersMap: bordersMap)
-                shown[placement] = layers
+                layers = TileLayers(placement: placement, terrainMap: level.land, bordersMap: level.cities)
+                level.tiles[placement] = layers
             }
             if let tile = image(for: key) {
                 assign(tile, source: key, to: placement, layers: layers)
@@ -189,19 +221,58 @@ final class MapBasemapLayer: NSObject {
                 needed.insert(key)
             }
         }
-        if let area {
-            let midX = CGFloat(area.columns.lowerBound + area.columns.upperBound) * 0.5
-            let midY = CGFloat(area.rows.lowerBound + area.rows.upperBound) * 0.5
-            func distance(_ key: TileKey) -> CGFloat {
-                let n = CGFloat(1 << key.level)
-                let dx = abs((CGFloat(key.column) - midX).truncatingRemainder(dividingBy: n))
-                return min(dx, n - dx) + abs(CGFloat(key.row) - midY)
-            }
-            remaining = needed.sorted { distance($0) < distance($1) }
-        } else {
-            remaining = []
+        let midX = CGFloat(area.columns.lowerBound + area.columns.upperBound) * 0.5
+        let midY = CGFloat(area.rows.lowerBound + area.rows.upperBound) * 0.5
+        func distance(_ key: TileKey) -> CGFloat {
+            let n = CGFloat(1 << key.level)
+            let dx = abs((CGFloat(key.column) - midX).truncatingRemainder(dividingBy: n))
+            return min(dx, n - dx) + abs(CGFloat(key.row) - midY)
         }
+        remaining = needed.sorted { distance($0) < distance($1) }
+        if remaining.isEmpty { present(level) }
         startLoading()
+    }
+
+    // A level change is a single dissolve. Both grids stay in projected
+    // coordinates, so even the outgoing one follows a moving camera.
+    private func present(_ level: TileLevel) {
+        guard displayed !== level else { return }
+        retiring?.remove()
+        retiring = nil
+        let previous = displayed
+        displayed = level
+        details.addSublayer(level.land)
+        bordersMap.addSublayer(level.cities)
+        guard !reduced else { previous?.remove(); return }
+
+        CATransaction.begin()
+        if let previous {
+            retiring = previous
+            CATransaction.setCompletionBlock { [weak self, weak previous] in
+                Task { @MainActor in
+                    guard let self, let previous, self.retiring === previous else { return }
+                    previous.remove()
+                    self.retiring = nil
+                }
+            }
+            // Land tiles are opaque, so keep the old land beneath the new
+            // one. Transparent strokes need a complementary fade instead.
+            previous.cities.opacity = 0
+            previous.cities.add(Self.fade(from: 1, to: 0), forKey: "atlas.level")
+        }
+        for layer in [level.land, level.cities] {
+            layer.add(Self.fade(from: 0, to: 1), forKey: "atlas.level")
+        }
+        CATransaction.commit()
+    }
+
+    private static func fade(from start: Float, to end: Float) -> CABasicAnimation {
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = start
+        fade.toValue = end
+        fade.duration = 0.18
+        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        return fade
     }
 
     private func image(for key: TileKey) -> TileImage? {
@@ -220,7 +291,17 @@ final class MapBasemapLayer: NSObject {
                 guard let tile = await renderer.render(key, palette: palette), !Task.isCancelled else { continue }
                 self?.receive(tile, for: key)
             }
-            if !Task.isCancelled { self?.loading = nil }
+            // The last request may already have been cached during a pan.
+            // Commit the new grid even when that request required no render.
+            if !Task.isCancelled {
+                self?.loading = nil
+                if let target = self?.target {
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
+                    self?.present(target)
+                    CATransaction.commit()
+                }
+            }
         }
     }
 
@@ -230,7 +311,8 @@ final class MapBasemapLayer: NSObject {
         sequence += 1
         lastUse[key] = sequence
         // Layers retain currently visible images. Evict their cache entry last.
-        let onScreen = Set(shown.keys.map(\.key))
+        guard let target else { return }
+        let onScreen = Set(target.tiles.keys.map(\.key))
         while cacheCost > costLimit || cache.count > 350 {
             guard let victim = lastUse.filter({ !onScreen.contains($0.key) }).min(by: { $0.value < $1.value })?.key,
                   let evicted = cache.removeValue(forKey: victim) else { break }
@@ -239,7 +321,10 @@ final class MapBasemapLayer: NSObject {
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for (placement, layers) in shown where placement.key == key {
+        for (placement, layers) in target.tiles where placement.key == key {
+            if displayed === target && !reduced {
+                layers.dissolve()
+            }
             assign(tile, source: key, to: placement, layers: layers)
         }
         CATransaction.commit()
@@ -268,10 +353,12 @@ final class MapBasemapLayer: NSObject {
         let level, pixels: Int
         let columns, rows: ClosedRange<Int>
         let terrain: Bool
+        var resolution: Resolution { Resolution(level: level, pixels: pixels, terrain: terrain) }
 
         init?(view: MapViewport, displayScale: CGFloat, hasOverview: Bool) {
-            guard view.scale >= 12 || !hasOverview else { return nil }
-            terrain = view.scale >= 18 || !hasOverview
+            // Warm each set just before its visible blend range.
+            guard view.scale >= 9.5 || !hasOverview else { return nil }
+            terrain = view.scale >= 13.5 || !hasOverview
             level = max(0, min(15, Int(log2(360 * view.scale / 256).rounded())))
             pixels = 256 * max(1, min(3, Int(displayScale.rounded())))
             let side = 360 / CGFloat(1 << level)
@@ -281,6 +368,37 @@ final class MapBasemapLayer: NSObject {
             let last = max(first, min(lastRow, Int(floor((rect.maxY + AtlasProjection.polarY) / side))))
             rows = first...last
             columns = Int(floor((rect.minX + 180) / side))...Int(floor((rect.maxX + 180) / side))
+        }
+    }
+
+    private struct Resolution: Equatable {
+        let level, pixels: Int
+        let terrain: Bool
+    }
+
+    @MainActor
+    private final class TileLevel {
+        let resolution: Resolution
+        let land = CALayer()
+        let cities = CALayer()
+        var tiles: [Placement: TileLayers] = [:]
+
+        init(_ resolution: Resolution) {
+            self.resolution = resolution
+        }
+
+        func finishTransitions() {
+            land.removeAnimation(forKey: "atlas.level")
+            cities.removeAnimation(forKey: "atlas.level")
+            for tile in tiles.values {
+                tile.land?.removeAnimation(forKey: "atlas.tile")
+                tile.cities.removeAnimation(forKey: "atlas.tile")
+            }
+        }
+
+        func remove() {
+            land.removeFromSuperlayer()
+            cities.removeFromSuperlayer()
         }
     }
 
@@ -306,6 +424,15 @@ final class MapBasemapLayer: NSObject {
         func remove() {
             land?.removeFromSuperlayer()
             cities.removeFromSuperlayer()
+        }
+
+        func dissolve() {
+            let transition = CATransition()
+            transition.type = .fade
+            transition.duration = 0.14
+            transition.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            land?.add(transition, forKey: "atlas.tile")
+            cities.add(transition, forKey: "atlas.tile")
         }
     }
 }

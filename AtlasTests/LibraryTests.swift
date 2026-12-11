@@ -90,6 +90,141 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(library.visits.count, 1)
     }
 
+    @MainActor func testBatchJournalsShareVisitsAndPhotosAcrossBackupEditsAndDeletion() throws {
+        let root = try temporaryFolder()
+        let library = TravelLibrary(directory: root.appendingPathComponent("original"))
+        let photo = try picture()
+        var museum = paris()
+        museum.photos = [photo.photo]
+        let first = try library.save(museum, newPhotos: [photo])
+        let second = try library.save(paris(2))
+        let third = try library.save(paris(3))
+        let trip = Journey(name: "巴黎三日")
+        let collection = Journey(name: "沿河的记忆")
+        try library.save(trip, including: [first.id, second.id])
+        try library.save(collection, including: [first.id, third.id])
+        let saved = library.visits
+        try library.save(collection, including: [third.id, first.id])
+        XCTAssertEqual(library.visits, saved)
+        XCTAssertEqual(library.journeys.count, 2)
+        let index = JournalIndex(visits: library.visits, journeys: library.journeys)
+        XCTAssertEqual(index.timeline.count, 3)
+        XCTAssertEqual(index.photosCount, 1)
+        XCTAssertEqual(index.countries.first?.visits.count, 3)
+        XCTAssertEqual(index.visitsByJourney[trip.id]?.map(\.id), [first.id, second.id])
+        XCTAssertEqual(index.visitsByJourney[collection.id]?.map(\.id), [first.id, third.id])
+        XCTAssertEqual(index.routes.count, 2)
+        XCTAssertEqual(library.visits.last?.journeyID, trip.id)
+        XCTAssertThrowsError(try library.save(first), "Stale visit must not undo newer memberships")
+
+        let archive = root.appendingPathComponent("journeys.atlasarchive")
+        try library.exportArchive(to: archive)
+        let restored = TravelLibrary(directory: root.appendingPathComponent("restored"))
+        try restored.restoreArchive(from: archive)
+        XCTAssertEqual(restored.visits, saved)
+        XCTAssertEqual(try restored.imageData(for: photo.photo), photo.data)
+        var edit = try XCTUnwrap(restored.journeys.first { $0.id == collection.id })
+        edit.notes = "从旧记录中选出的两站"
+        try restored.save(edit, including: [first.id, second.id])
+        XCTAssertEqual(restored.visits.first?.journeyIDs, [])
+        XCTAssertEqual(restored.visits.last?.journeyIDs, [trip.id, collection.id])
+        try restored.deleteJourney(trip.id)
+        let reopened = TravelLibrary(directory: restored.directory)
+        XCTAssertEqual(reopened.visits.last?.journeyID, collection.id)
+        XCTAssertEqual(reopened.visits.last?.journeyIDs, [collection.id])
+        XCTAssertEqual(try reopened.imageData(for: photo.photo), photo.data)
+        try reopened.deleteVisit(first.id)
+        XCTAssertEqual(reopened.visits.count, 2)
+
+        try library.deleteJourney(collection.id)
+        XCTAssertEqual(library.visits.last?.journeyIDs, [trip.id])
+        XCTAssertEqual(library.visits.first?.journeyIDs, [])
+        XCTAssertEqual(try library.imageData(for: photo.photo), photo.data)
+    }
+
+    @MainActor func testBatchSaveRollsBackMissingSelectionsAndProtectsConcurrentInsertions() throws {
+        let root = try temporaryFolder()
+        let library = TravelLibrary(directory: root)
+        let stop = try library.save(paris())
+        let journal = Journey(name: "周末")
+        XCTAssertThrowsError(try library.save(journal, including: [stop.id, UUID()]))
+        XCTAssertTrue(library.journeys.isEmpty)
+        let before = TravelLibrary(directory: root)
+        XCTAssertTrue(before.journeys.isEmpty)
+        XCTAssertEqual(before.visits, [stop])
+        try library.save(journal, including: [stop.id])
+        let draft = try XCTUnwrap(library.journeys.first)
+        let external = TravelLibrary(directory: root)
+        var addition = paris(3)
+        addition.journeyID = journal.id
+        try external.save(addition)
+        XCTAssertThrowsError(try library.save(draft, including: [stop.id]))
+        let after = TravelLibrary(directory: root)
+        XCTAssertEqual(after.visits.map(\.journeyID), [journal.id, journal.id])
+        try after.save(draft, including: [])
+        XCTAssertEqual(after.visits.map(\.journeyIDs), [[], []])
+        XCTAssertEqual(after.journeys.count, 1)
+    }
+
+    @MainActor func testBatchEditorSerializesSavesAndRecoversAfterFailure() async throws {
+        let folder = try temporaryFolder()
+        let library = TravelLibrary(directory: folder)
+        let stop = try library.save(paris())
+        let draft = Journey(name: "城市漫步")
+        // Hold the writer open to make the second tap deterministic on fast machines.
+        let writer = try SQLiteConnection(url: folder.appendingPathComponent("Travel.sqlite"))
+        try writer.execute("BEGIN IMMEDIATE")
+        defer { try? writer.execute("ROLLBACK") }
+        let pending = Task { try await library.saveFromEditor(draft, including: [stop.id]) }
+        for _ in 0..<50 where !library.isWorking { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(library.isWorking)
+        do {
+            try await library.saveFromEditor(draft, including: [stop.id])
+            XCTFail("A second write started while the first was in flight")
+        } catch { XCTAssertTrue(library.isWorking) }
+        try writer.execute("ROLLBACK")
+        try await pending.value
+        XCTAssertFalse(library.isWorking)
+        let saved = library.visits
+        XCTAssertEqual(saved.first?.journeyIDs, [draft.id])
+        try await library.saveFromEditor(draft, including: [stop.id])
+        XCTAssertEqual(library.visits, saved)
+        let journey = try XCTUnwrap(library.journeys.first)
+        do {
+            try await library.saveFromEditor(journey, including: [UUID()])
+            XCTFail("A stale selection was accepted")
+        } catch { XCTAssertFalse(library.isWorking) }
+        XCTAssertEqual(library.journeys, [journey])
+        XCTAssertEqual(library.visits, saved)
+        try await library.saveFromEditor(journey, including: [])
+        XCTAssertTrue(library.visits.first?.journeyIDs.isEmpty == true)
+        XCTAssertFalse(library.isWorking)
+    }
+
+    @MainActor func testVersionTwoArchiveRemainsReadableAndMigratesOnLocalOpen() throws {
+        let root = try temporaryFolder()
+        let folder = root.appendingPathComponent("old")
+        let source = TravelLibrary(directory: folder)
+        let trip = Journey(name: "初夏")
+        try source.save(trip)
+        var stop = paris()
+        stop.journeyID = trip.id
+        let saved = try source.save(stop)
+        let file = folder.appendingPathComponent("Travel.sqlite")
+        let db = try SQLiteConnection(url: file)
+        try db.execute("DROP TABLE additional_journeys")
+        try db.execute("PRAGMA user_version = 2")
+        let restored = TravelLibrary(directory: root.appendingPathComponent("restored"))
+        try restored.restoreArchive(from: file)
+        XCTAssertEqual(restored.visits, [saved])
+        XCTAssertEqual(try db.string("PRAGMA user_version"), "2")
+        let migrated = TravelLibrary(directory: folder)
+        XCTAssertEqual(try db.string("PRAGMA user_version"), "3")
+        let collection = Journey(name: "重访巴黎")
+        try migrated.save(collection, including: [stop.id])
+        XCTAssertEqual(migrated.visits.first?.journeyIDs, [trip.id, collection.id])
+    }
+
     @MainActor func testFullArchivePhotoRoundTripAndDeduplication() throws {
         let dir = try temporaryFolder()
         let origin = TravelLibrary(directory: dir.appendingPathComponent("original"))
@@ -231,7 +366,7 @@ final class LibraryTests: XCTestCase {
         try db.execute("PRAGMA user_version = 1")
         let migrated = TravelLibrary(directory: dir)
         XCTAssertEqual(migrated.visits.count, 1)
-        XCTAssertEqual(try db.string("PRAGMA user_version"), "2")
+        XCTAssertEqual(try db.string("PRAGMA user_version"), "3")
         XCTAssertNotNil(try db.string("SELECT name FROM sqlite_master WHERE name = 'visits_by_region_day'"))
         try db.execute("PRAGMA user_version = 99")
         let unsupported = TravelLibrary(directory: dir)

@@ -120,7 +120,7 @@ struct PhoneVisitEditor: View {
             }
             .sheet(isPresented: $creatingJourney) {
                 PhoneJourneyEditor(library: library, journey: nil, cancel: { creatingJourney = false }) { journey in
-                    draft.journeyID = journey.id
+                    draft.journeyIDs.insert(journey.id)
                     creatingJourney = false
                 }
             }
@@ -235,7 +235,7 @@ struct PhoneVisitEditor: View {
 
     private var appendixSummary: String {
         var facts = [String]()
-        if let journey = library.journeys.first(where: { $0.id == draft.journeyID }) { facts.append(journey.name) }
+        if let name = draft.journeySummary(in: library.journeys) { facts.append(name) }
         if !draft.photos.isEmpty { facts.append("\(draft.photos.count) 张照片") }
         return facts.isEmpty ? "所属旅行、标签、照片与路线坐标" : facts.joined(separator: " · ")
     }
@@ -243,15 +243,12 @@ struct PhoneVisitEditor: View {
     private var journeyField: some View {
         PhoneEditorField(title: "所属旅行") {
             Menu {
-                Picker("所属旅行", selection: $draft.journeyID) {
-                    Text("独立到访").tag(UUID?.none)
-                    ForEach(library.journeys) { j in Text(j.name).tag(Optional(j.id)) }
-                }
+                VisitJourneyOptions(visit: $draft, journeys: library.journeys)
                 Button { creatingJourney = true } label: { Label("新建旅行", systemImage: "plus") }
                     .accessibilityIdentifier("visit.newJourney")
             } label: {
                 HStack {
-                    Text(library.journeys.first { $0.id == draft.journeyID }?.name ?? "独立到访")
+                    Text(draft.journeySummary(in: library.journeys) ?? "独立到访")
                     Spacer()
                     Image(systemName: "chevron.up.chevron.down").font(.caption)
                 }.frame(minHeight: 44).contentShape(Rectangle())

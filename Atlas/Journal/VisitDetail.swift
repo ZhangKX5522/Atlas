@@ -57,7 +57,10 @@ struct VisitDetail: View {
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(Ink.sidebar.opacity(0.70), in: RoundedRectangle(cornerRadius: 11))
-                    if let journey {
+                    let memberships = (journey.map { [$0] } ?? []) + library.journeys.filter {
+                        $0.id != journey?.id && visit.journeyIDs.contains($0.id)
+                    }
+                    ForEach(memberships) { journey in
                         HStack(spacing: 12) {
                             Text("所属旅行").font(.caption).foregroundStyle(Ink.muted)
                             Button {
@@ -111,7 +114,10 @@ struct VisitDetail: View {
                 if deleting {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("删除「" + visit.placeName + "」的这次到访？").font(.headline).lineLimit(2)
-                        Text("此记录和仅由它引用的照片会被移除。同一地点的其他到访会保留。").font(.caption).foregroundStyle(Ink.muted)
+                        Text(visit.journeyIDs.count > 1
+                             ? "此记录将从全部 \(visit.journeyIDs.count) 本手记中删除，仅由它引用的照片也会移除。"
+                             : "此记录和仅由它引用的照片会被移除。同一地点的其他到访会保留。")
+                            .font(.caption).foregroundStyle(Ink.muted)
                     }.transition(motion.transition)
                 }
                 HStack {

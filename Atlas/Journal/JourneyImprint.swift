@@ -44,9 +44,7 @@ struct JourneyImprint: View {
     var showBothEnds = false
     @State private var trace: JourneyTrace?
     @Environment(\.colorScheme) private var scheme
-    #if os(iOS)
     @Environment(\.displayScale) private var displayScale
-    #endif
     @Environment(\.atlasMotion) private var motion
 
     private static let overviewPixels = 1300
@@ -84,17 +82,13 @@ struct JourneyImprint: View {
                                 y: center.y - size.height / (2 * scale),
                                 width: size.width / scale, height: size.height / scale)
             let frame = CGRect(origin: .zero, size: size)
-            #if os(iOS)
             // Projected degrees are measured in points. A Retina screen can exhaust the overview
             // print at a much wider geographic extent than its point dimensions suggest.
             let nativePixelsPerDegree = Double(Self.overviewPixels) / 360
             let vectorThreshold = nativePixelsPerDegree * 1.25 / max(1, displayScale)
             context.fill(Path(frame), with: .color(Ink.ocean))
-            #else
-            let vectorThreshold = 42.0
-            context.fill(Path(frame), with: .color(Ink.selected.opacity(0.38)))
-            #endif
-            if extent.width <= 1080, scale < vectorThreshold, let plate = scheme == .dark ? Self.nightPlate : Self.dayPlate {
+            if extent.width <= 1080, scale < vectorThreshold || catalog == nil,
+               let plate = scheme == .dark ? Self.nightPlate : Self.dayPlate {
                 var geography = context
                 geography.opacity = scheme == .dark ? 0.68 : 0.87
                 let image = Image(decorative: plate, scale: 1)
@@ -275,13 +269,8 @@ private enum JournalLocalPlate {
             layer.translateBy(x: -local.minX, y: -local.minY)
             func draw(_ regions: [GeoRegion], area: Bool) {
                 for region in regions {
-                    #if os(iOS)
                     let coarse = scale < 6 && !region.coarsePolygons.isEmpty
                     let polygons = coarse ? region.coarsePolygons : region.polygons
-                    #else
-                    let coarse = false
-                    let polygons = region.polygons
-                    #endif
                     for (part, polygon) in polygons.enumerated() {
                         let b = polygon.bounds
                         let y = -AtlasProjection.northing(b.north)
@@ -304,7 +293,7 @@ private enum JournalLocalPlate {
                             paths.setObject(outline, forKey: key, cost: vertices * 24)
                         }
                         let path = Path(outline)
-                        if area { layer.fill(path, with: .color(Ink.sidebar), style: FillStyle(eoFill: true)) }
+                        if area { layer.fill(path, with: .color(Ink.journalLand), style: FillStyle(eoFill: true)) }
                         layer.stroke(path, with: .color(Ink.muted.opacity(area ? 0.46 : 0.33)),
                                      lineWidth: (area ? 0.72 : 0.55) / scale)
                     }

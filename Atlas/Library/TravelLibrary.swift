@@ -81,6 +81,32 @@ final class TravelLibrary: ObservableObject {
         journeys = updated
     }
 
+    func save(_ journey: Journey, including visitIDs: Set<UUID>) throws {
+        let db = try availableDatabase()
+        publish(try db.save(journey, including: visitIDs, baseline: members(of: journey.id)))
+    }
+
+    func saveFromEditor(_ journey: Journey, including visitIDs: Set<UUID>) async throws {
+        let url = try availableDatabase().url
+        let baseline = members(of: journey.id)
+        isWorking = true
+        defer { isWorking = false }
+        let snapshot = try await Task.detached(priority: .userInitiated) {
+            try LibraryDatabase(url: url).save(journey, including: visitIDs, baseline: baseline)
+        }.value
+        publish(snapshot)
+    }
+
+    private func members(of id: UUID) -> Set<UUID>? {
+        guard journeys.contains(where: { $0.id == id }) else { return nil }
+        return Set(visits.lazy.filter { $0.journeyIDs.contains(id) }.map(\.id))
+    }
+
+    private func publish(_ snapshot: (journeys: [Journey], visits: [Visit])) {
+        journeys = snapshot.journeys
+        visits = snapshot.visits
+    }
+
     func deleteVisit(_ id: UUID) throws {
         try availableDatabase().deleteVisit(id)
         visits.removeAll { $0.id == id }

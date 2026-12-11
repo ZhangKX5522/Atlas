@@ -67,7 +67,8 @@ final class MacMapLayers {
                 hovered: String?, hoverAmount: Double, hint: (String, CGRect)?,
                 routes: [AtlasRoute], drawings: [AtlasRouteDrawing], playing: String?,
                 progress: (leg: Int, fraction: Double)?, priority: [AtlasRouteStop],
-                obstacles: [CGRect], note: MapNote?, textScale: CGFloat, displayScale: CGFloat, time: Double, opening: Double) {
+                obstacles: [CGRect], note: MapNote?, textScale: CGFloat, displayScale: CGFloat, time: Double,
+                opening: Double, reduced: Bool) {
         let bounds = CGRect(origin: .zero, size: viewport.size)
         let view = geometry.view
         root.frame = bounds
@@ -75,7 +76,7 @@ final class MacMapLayers {
         surface.bounds = CGRect(origin: .zero, size: view.size)
         surface.position = CGPoint(x: bounds.midX, y: bounds.midY)
         surface.setAffineTransform(geometry.transform)
-        base.update(plate: plate, view: view, paper: inks.paper, displayScale: displayScale)
+        base.update(plate: plate, view: view, paper: inks.paper, displayScale: displayScale, reduced: reduced)
 
         let newPlate = source !== plate
         if newPlate || visited != visitedIDs {

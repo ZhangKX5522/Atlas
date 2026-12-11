@@ -8,9 +8,8 @@ enum Ink {
     static var text: Color { PhoneInk.text }
     static var muted: Color { PhoneInk.muted }
     static var paper: Color { PhoneInk.paper }
-    static var selected: Color { PhoneInk.surface }
     // Distinct land and water keep island coasts recognizable at the size of a journal page.
-    static let sidebar = Color(uiColor: UIColor { traits in
+    static let journalLand = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.35, green: 0.45, blue: 0.46, alpha: 1)
             : UIColor(red: 0.97, green: 0.94, blue: 0.86, alpha: 1)

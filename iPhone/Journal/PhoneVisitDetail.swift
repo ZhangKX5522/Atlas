@@ -42,7 +42,7 @@ struct PhoneVisitDetail: View {
                                 Label("在地图查看", systemImage: "map").frame(minHeight: 30)
                             }.buttonStyle(.bordered).buttonBorderShape(.capsule)
                                 .accessibilityIdentifier("phone.visit.locate")
-                            if let journey = library.journeys.first(where: { $0.id == current.journeyID }) {
+                            ForEach(library.journeys.filter { current.journeyIDs.contains($0.id) }) { journey in
                                 Divider()
                                 Button { state.openJourney(journey) } label: {
                                     HStack(spacing: 11) {
@@ -102,7 +102,11 @@ struct PhoneVisitDetail: View {
                             do { try library.deleteVisit(current.id); state.sheet = nil }
                             catch { failure = error.localizedDescription }
                         }
-                    } message: { Text("仅这条记录和只有它引用的照片会被删除。同一地点的其他到访会保留。") }
+                    } message: {
+                        Text(current.journeyIDs.count > 1
+                             ? "此记录将从全部 \(current.journeyIDs.count) 本手记中删除，仅由它引用的照片也会移除。"
+                             : "仅这条记录和只有它引用的照片会被删除。同一地点的其他到访会保留。")
+                    }
                     .fullScreenCover(item: $selectedPhoto) { photo in
                         PhoneAlbum(photos: current.photos, initial: photo, library: library)
                     }

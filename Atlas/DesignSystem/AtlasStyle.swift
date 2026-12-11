@@ -30,6 +30,8 @@ enum Ink {
     static let faint = adaptive(0x596761, 0xA8B8B1)
     static let rule = adaptive(0xD9DCD1, 0x404A48)
     static let selected = adaptive(0xDEE5DF, 0x334440)
+    static let ocean = adaptive(0xABC7C7, 0x1A333F)
+    static let journalLand = adaptive(0xF7F0DB, 0x597375)
     static let accent = adaptive(0x2F544F, 0xAACDBB)
     static let gold = adaptive(0x805D30, 0xD4B375)
     static let solid = adaptive(0x294943, 0xB8D5C4)

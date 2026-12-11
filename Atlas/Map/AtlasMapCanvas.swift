@@ -513,7 +513,8 @@ final class AtlasMapCanvas: NSView {
                           hint: hoverHint, routes: routes, drawings: drawings, playing: active?.route.id,
                           progress: progress, priority: priority, obstacles: labelObstacles, note: note, textScale: textScale,
                           displayScale: window?.backingScaleFactor ?? layer.contentsScale, time: now,
-                          opening: reduced ? 0 : 0.8 * pow(max(0, 1 - (now - introStart) / 0.65), 2))
+                          opening: reduced ? 0 : 0.8 * pow(max(0, 1 - (now - introStart) / 0.65), 2),
+                          reduced: reduced)
     }
 
     /// AppKit can request an immediate offscreen snapshot before the asynchronous
@@ -653,7 +654,7 @@ final class AtlasMapCanvas: NSView {
         let view = geometry.view
         let local = CGPoint(x: offset.x + view.size.width / 2, y: offset.y + view.size.height / 2)
         guard view.chartBounds.contains(local), let coordinate = AtlasProjection.unproject(view.world(local)) else { return nil }
-        return plate?.catalog.region(at: coordinate, includingPrefectures: view.scale >= 12)?.id
+        return plate?.catalog.region(at: coordinate, includingPrefectures: view.showsPrefectureDetail)?.id
     }
 
     override func mouseMoved(with event: NSEvent) {

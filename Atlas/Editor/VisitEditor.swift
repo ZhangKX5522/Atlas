@@ -114,7 +114,7 @@ struct VisitEditor: View {
             recentPlaces = await Task.detached(priority: .utility) { Self.recent(in: records, catalog: catalog) }.value
         }
         .sheet(isPresented: $creatingJourney) {
-            JourneyEditor(library: library) { draft.journeyID = $0 }
+            JourneyEditor(library: library) { draft.journeyIDs.insert($0) }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.image], allowsMultipleSelection: true, onCompletion: importPhotos)
         .alert("坐标位于所选边界之外", isPresented: $coordinateWarning) {
@@ -162,7 +162,7 @@ struct VisitEditor: View {
     }
 
     private var appendixSummary: String {
-        let journey = library.journeys.first { $0.id == draft.journeyID }?.name
+        let journey = draft.journeySummary(in: library.journeys)
         let tags = tagText.split(whereSeparator: { "、,，".contains($0) }).count
         var pieces = [String]()
         if let journey { pieces.append(journey) }
@@ -365,21 +365,11 @@ struct VisitEditor: View {
         EditorField(title: "所属旅行") {
             HStack(spacing: 12) {
                 Menu {
-                    Button { draft.journeyID = nil } label: {
-                        if draft.journeyID == nil { Label("独立到访", systemImage: "checkmark") }
-                        else { Text("独立到访") }
-                    }
-                    if !library.journeys.isEmpty { Divider() }
-                    ForEach(library.journeys) { journey in
-                        Button { draft.journeyID = journey.id } label: {
-                            if draft.journeyID == journey.id { Label(journey.name, systemImage: "checkmark") }
-                            else { Text(journey.name) }
-                        }
-                    }
+                    VisitJourneyOptions(visit: $draft, journeys: library.journeys)
                 } label: {
                     HStack(spacing: 7) {
                         Image(systemName: draft.journeyID == nil ? "mappin" : "book.pages").foregroundStyle(Ink.accent)
-                        Text(library.journeys.first { $0.id == draft.journeyID }?.name ?? "独立到访").lineLimit(1)
+                        Text(draft.journeySummary(in: library.journeys) ?? "独立到访").lineLimit(1)
                         Spacer(minLength: 8)
                         Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium))
                     }

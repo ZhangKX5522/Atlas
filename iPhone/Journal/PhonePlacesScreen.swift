@@ -117,7 +117,7 @@ private struct PhonePlaceDetail: View {
                         }
                         Divider()
                         ForEach(place.visits) { visit in
-                            PhoneVisitRow(visit: visit, subtitle: [String(AtlasDates.year(visit.arrival)), visit.journeyID.flatMap { index.journeyByID[$0]?.name }]
+                            PhoneVisitRow(visit: visit, subtitle: [String(AtlasDates.year(visit.arrival)), index.journeySummary(for: visit)]
                                 .compactMap { $0 }.joined(separator: " · ")) { state.showVisit(visit) }
                         }
                     }.padding(20)

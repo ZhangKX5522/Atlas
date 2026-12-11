@@ -76,8 +76,7 @@ enum PhoneChartArtwork {
     }
 
     static func labels(in ctx: CGContext, view: MapViewport, plate: PhoneChartPlate, ink: PhoneChartInk,
-                       visited: Set<String>, priority: [AtlasRouteStop], obstacles: [CGRect], fontScale: CGFloat,
-                       prefectureLabels: Bool = false) {
+                       visited: Set<String>, priority: [AtlasRouteStop], obstacles: [CGRect], fontScale: CGFloat) {
         var taken = obstacles.map { $0.insetBy(dx: -6, dy: -5) }
         let safe = view.chartBounds.insetBy(dx: 6, dy: 6)
         var named: Set<AtlasRouteStop> = []
@@ -118,10 +117,9 @@ enum PhoneChartArtwork {
             }
         } else {
             let font = UIFont.systemFont(ofSize: 11 * fontScale, weight: .medium)
-            let includeCities = prefectureLabels || view.scale > 35
-            for feature in (includeCities ? plate.cities + plate.countries : plate.countries) {
+            for feature in plate.countries {
                 guard feature.bounds.width * view.scale >= 32 else { continue }
-                if feature.region.id == "CHN" && includeCities { continue }
+                if feature.region.id == "CHN" && view.showsPrefectureDetail { continue }
                 let p = view.nearestScreen(AtlasProjection.project(feature.region.center))
                 label(feature.region.name, at: p, font: font, color: visited.contains(feature.region.id) ? .black : ink.landLabel)
             }

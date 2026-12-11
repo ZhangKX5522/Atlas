@@ -17,6 +17,9 @@ enum GeoJSONExport {
             if let id = v.journeyID {
                 attributes["journey_id"] = id.uuidString
                 attributes["journey"] = names[id]
+                let ids = [id] + (v.additionalJourneyIDs ?? []).sorted()
+                attributes["journey_ids"] = ids.map(\.uuidString)
+                attributes["journeys"] = ids.compactMap { names[$0] }
             }
             return [
                 "type": "Feature", "id": v.id.uuidString,

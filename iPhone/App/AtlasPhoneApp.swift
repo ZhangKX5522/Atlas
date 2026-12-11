@@ -46,7 +46,7 @@ struct AtlasPhoneApp: App {
                             case let .detail(visit):
                                 PhoneVisitDetail(visit: visit, catalog: catalog, library: library, state: state)
                             case let .journey(journey):
-                                PhoneJourneyEditor(library: library, journey: journey, cancel: { state.sheet = nil }) { state.openJourney($0) }
+                                PhoneJourneyEditor(library: library, journey: journey, catalog: catalog, cancel: { state.sheet = nil }) { state.openJourney($0) }
                             }
                         }
                 } else if let mapError {
@@ -84,8 +84,31 @@ private struct PhoneTabs: View {
     let catalog: GeoCatalog
     @ObservedObject var library: TravelLibrary
     @ObservedObject var state: PhoneState
+    @StateObject private var location: PhoneLocation
+    @Environment(\.scenePhase) private var phase
 
     @AppStorage("atlas.map.paper") private var paper = false
+
+    init(catalog: GeoCatalog, library: TravelLibrary, state: PhoneState) {
+        self.catalog = catalog
+        self.library = library
+        self.state = state
+        _location = StateObject(wrappedValue: Self.locationService(catalog))
+    }
+
+    private static func locationService(_ catalog: GeoCatalog) -> PhoneLocation {
+        #if DEBUG
+        let process = ProcessInfo.processInfo
+        let underTest = process.arguments.contains("--atlas-ui-testing")
+            || process.environment["XCTestConfigurationFilePath"] != nil
+            || NSClassFromString("XCTestCase") != nil
+        if underTest, let defaults = UserDefaults(suiteName: "atlas.location.testing") {
+            defaults.removePersistentDomain(forName: "atlas.location.testing")
+            return PhoneLocation(catalog: catalog, defaults: defaults, makeManager: { nil })
+        }
+        #endif
+        return PhoneLocation(catalog: catalog)
+    }
 
     var body: some View {
         TabView(selection: $state.tab) {
@@ -97,9 +120,11 @@ private struct PhoneTabs: View {
                 .tabItem { Label("手记", systemImage: "book.pages") }.tag(PhoneState.Tab.journal)
             PhonePlacesScreen(catalog: catalog, library: library, state: state)
                 .tabItem { Label("足迹", systemImage: "mappin.and.ellipse") }.tag(PhoneState.Tab.places)
-            PhoneLibraryScreen(library: library)
+            PhoneLibraryScreen(library: library, state: state)
                 .tabItem { Label("资料库", systemImage: "archivebox") }.tag(PhoneState.Tab.library)
         }
+        .environmentObject(location)
+        .onChange(of: phase, initial: true) { _, phase in location.setActive(phase == .active) }
     }
 }
 
@@ -108,6 +133,7 @@ private struct PhoneMotionPreference: ViewModifier {
     @AppStorage("atlas.reduceMotion") private var appReduced = false
     func body(content: Content) -> some View {
         content
+            .environment(\.atlasMotion, .init(reduced: systemReduced || appReduced))
             .transaction { transaction in
                 if systemReduced || appReduced { transaction.disablesAnimations = true }
             }

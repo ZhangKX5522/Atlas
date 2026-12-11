@@ -239,6 +239,7 @@ struct MapViewport {
         max(0.01, min(size.width / 360, size.height / (2 * AtlasProjection.polarY)))
     }
     var scale: Double { baseScale * camera.zoom }
+    var showsPrefectureDetail: Bool { scale >= 12 }
 
     /// Frame Eurasia on a narrow sheet and fill the full width on a wide display.
     var openingCamera: MapCamera {

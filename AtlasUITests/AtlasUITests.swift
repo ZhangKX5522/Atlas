@@ -83,6 +83,43 @@ final class AtlasUITests: XCTestCase {
             app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'visit.row.'")).count, 2)
     }
 
+    func testCollectExistingVisitsAndAdjustWithoutDuplicatingTimeline() {
+        launchLibrary()
+        addStop("Shanghai", resultPrefix: "visit.place.CN-310000")
+        addStop("Japan", resultPrefix: "visit.place.JPN")
+        app.buttons["nav.1"].click()
+        app.buttons["record.new"].click()
+        let title = app.textFields["journey.name"]
+        XCTAssertTrue(title.waitForExistence(timeout: 6))
+        title.click()
+        title.typeText("East Asia")
+        app.buttons["journey.import"].click()
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'journey.import.row.'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 6))
+        XCTAssertEqual(rows.count, 2)
+        app.buttons["journey.import.all"].click()
+        XCTAssertTrue(app.buttons["取消全选"].waitForExistence(timeout: 4))
+        evidence("Choose-existing-visits")
+        app.buttons["journey.import.apply"].click()
+        XCTAssertTrue(rows.firstMatch.waitForNonExistence(timeout: 5))
+        evidence("New-journey-map")
+        app.buttons["journey.save"].click()
+        XCTAssertTrue(app.buttons["journey.play"].waitForExistence(timeout: 7))
+        app.buttons["journey.organize"].click()
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
+        let query = app.textFields["journey.import.search"]
+        query.click()
+        query.typeText("JPN")
+        XCTAssertEqual(rows.count, 1)
+        rows.firstMatch.click()
+        app.buttons["journey.import.apply"].click()
+        XCTAssertTrue(app.buttons["journey.play"].waitForNonExistence(timeout: 7))
+        app.buttons["nav.2"].click()
+        let timeline = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'visit.row.'"))
+        XCTAssertTrue(timeline.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(timeline.count, 2)
+    }
+
     func testEmptyMapNavigationSearchAndAppearance() {
         launchLibrary()
         XCTAssertTrue(app.buttons["map.menu"].waitForExistence(timeout: 20))

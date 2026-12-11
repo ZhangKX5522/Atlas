@@ -66,6 +66,7 @@ struct JourneysPage: View {
     let index: JournalIndex
     var catalog: GeoCatalog? = nil
     @State private var deleting: Journey?
+    @State private var organizing: Journey?
     @Environment(\.atlasMotion) private var motion
 
     var body: some View {
@@ -78,6 +79,12 @@ struct JourneysPage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .animation(motion.navigation, value: state.openJourney)
+        .sheet(item: $organizing) { journey in
+            JourneyVisitPicker(visits: library.visits, journeys: library.journeys,
+                               selection: library.visitIDs(in: journey), actionTitle: "保存修改") { ids in
+                try await library.saveFromEditor(journey, including: ids)
+            }
+        }
         .alert(
             "删除这段旅行？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
             presenting: deleting
@@ -126,6 +133,12 @@ struct JourneysPage: View {
                     HStack(spacing: 10) {
                         Text(visits.isEmpty ? "沿途地点" : "沿途 \(visits.count) 站").font(.headline).monospacedDigit()
                         Spacer()
+                        if !library.visits.isEmpty {
+                            Button { organizing = journey } label: {
+                                Label("整理到访", systemImage: "checklist")
+                            }.buttonStyle(AtlasAction()).accessibilityIdentifier("journey.organize")
+                                .help("从已有记录导入，或调整这本手记中的到访")
+                        }
                         if visits.count > 1 {
                             Button { state.replay(journey) } label: {
                                 Label("播放路线", systemImage: "play.fill")
@@ -164,7 +177,8 @@ struct JourneysPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 Hairline()
                 AtlasEmpty(
-                    symbol: "book.pages", title: "把沿途的几站收在一起", detail: "先给旅行取个名字，再把去过的地方一站一站记下来。",
+                    symbol: "book.pages", title: "把沿途的几站收在一起",
+                    detail: library.visits.isEmpty ? "给旅行取个名字，记下沿途的每一站。" : "可以从已有的到访记录中挑选，也可以从第一站写起。",
                     action: "新建旅行"
                 ) { state.sheet = .journey(nil) }
             }
@@ -249,7 +263,7 @@ struct TimelinePage: View {
                             ForEach(groups[y] ?? []) { v in
                                 VisitRow(
                                     visit: v,
-                                    secondary: [v.countryName, v.journeyID.flatMap { index.journeyByID[$0]?.name },
+                                    secondary: [v.countryName, index.journeySummary(for: v),
                                                 v.tags.first.map { "#" + $0 }]
                                         .compactMap { $0 }.joined(separator: " · "), calendarMargin: true
                                 ) { state.sheet = .detail(v.id) }

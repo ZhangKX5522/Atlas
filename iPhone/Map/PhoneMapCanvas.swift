@@ -269,7 +269,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         format.preferredRange = .standard
         let ink = PhoneChartInk(paper: paper)
         let image = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
-            drawPrint(in: renderer.cgContext, view: viewport, plate: plate, ink: ink, scope: scope)
+            drawPrint(in: renderer.cgContext, view: viewport, plate: plate, ink: ink)
             let footer = CGRect(x: 0, y: mapSize.height, width: mapSize.width, height: scope.footerHeight)
             renderer.cgContext.setFillColor(ink.sea.cgColor)
             renderer.cgContext.fill(footer)
@@ -426,7 +426,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         mapSurface.bounds = CGRect(origin: .zero, size: view.size)
         mapSurface.position = CGPoint(x: bounds.midX, y: bounds.midY)
         mapSurface.setAffineTransform(geometry.transform)
-        basemap.update(plate: plate, view: view, paper: paper, displayScale: displayScale)
+        basemap.update(plate: plate, view: view, paper: paper, displayScale: displayScale, reduced: reduced)
         footprints.update(view: view, plate: plate, features: visitFeatures, revision: visitsRevision,
                           ink: ink, selection: false, hatch: differentiated,
                           opacity: added.mapValues { min(1, max(0, (now - $0) / 0.65)) }, displayScale: displayScale)
@@ -458,8 +458,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         wash.update(note: annotation, within: bounds, ink: ink, strong: strongInk)
     }
 
-    private func drawPrint(in ctx: CGContext, view: MapViewport, plate: PhoneChartPlate,
-                           ink: PhoneChartInk, scope: AtlasExportScope) {
+    private func drawPrint(in ctx: CGContext, view: MapViewport, plate: PhoneChartPlate, ink: PhoneChartInk) {
         ctx.setFillColor(ink.sea.cgColor)
         ctx.fill(CGRect(origin: .zero, size: view.size))
         ctx.saveGState()
@@ -476,7 +475,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
             priority = [first, last]
         }
         PhoneChartArtwork.labels(in: ctx, view: view, plate: plate, ink: ink, visited: visited, priority: priority,
-                                obstacles: [], fontScale: 1.55, prefectureLabels: scope == .china)
+                                obstacles: [], fontScale: 1.55)
     }
 
     func place(at point: CGPoint) -> GeoPlace? {
@@ -485,7 +484,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         let view = geometry.view
         let point = geometry.transform.isIdentity ? point : mapSurface.convert(point, from: layer)
         guard view.chartBounds.contains(point), let coordinate = AtlasProjection.unproject(view.world(point)),
-              let region = plate.catalog.region(at: coordinate, includingPrefectures: view.scale >= 12) else { return nil }
+              let region = plate.catalog.region(at: coordinate, includingPrefectures: view.showsPrefectureDetail) else { return nil }
         return plate.catalog.place(for: region)
     }
 

@@ -29,10 +29,40 @@ struct Visit: Identifiable, Codable, Hashable, Sendable {
     var departure: Date?
     var notes = ""
     var tags: [String] = []
-    var journeyID: UUID?
+    /// Keep the original journey first for existing editors and single-journey exports.
+    var journeyID: UUID? {
+        didSet {
+            guard let journeyID else {
+                additionalJourneyIDs = nil
+                return
+            }
+            guard var others = additionalJourneyIDs, others.remove(journeyID) != nil else { return }
+            if let oldValue { others.insert(oldValue) }
+            additionalJourneyIDs = others.isEmpty ? nil : others
+        }
+    }
+    private(set) var additionalJourneyIDs: Set<UUID>?
     var photos: [VisitPhoto] = []
     var createdAt = Date()
     var updatedAt = Date()
+
+    var journeyIDs: Set<UUID> {
+        get {
+            var ids = additionalJourneyIDs ?? []
+            if let journeyID { ids.insert(journeyID) }
+            return ids
+        }
+        set {
+            var others = newValue
+            if let current = journeyID, others.remove(current) != nil {
+                additionalJourneyIDs = others.isEmpty ? nil : others
+                return
+            }
+            journeyID = others.min()
+            if let journeyID { others.remove(journeyID) }
+            additionalJourneyIDs = others.isEmpty ? nil : others
+        }
+    }
 
     static func chronological(_ lhs: Visit, _ rhs: Visit) -> Bool {
         if lhs.arrival != rhs.arrival { return lhs.arrival < rhs.arrival }
@@ -46,7 +76,8 @@ struct Visit: Identifiable, Codable, Hashable, Sendable {
     }
 
     func duplicates(_ other: Visit) -> Bool {
-        journeyID == other.journeyID && regionID == other.regionID &&
+        (journeyID == other.journeyID || !journeyIDs.isDisjoint(with: other.journeyIDs)) &&
+        regionID == other.regionID &&
         placeName.localizedCaseInsensitiveCompare(other.placeName) == .orderedSame &&
         city.localizedCaseInsensitiveCompare(other.city) == .orderedSame &&
         latitude == other.latitude && longitude == other.longitude &&
@@ -97,6 +128,11 @@ extension String {
 enum RecordValidation {
     static func visit(_ value: Visit) throws -> Visit {
         var v = value
+        if let additional = v.additionalJourneyIDs {
+            guard let primary = v.journeyID, !additional.contains(primary), !additional.isEmpty else {
+                throw LibraryError.message("到访记录的旅行归属无效。")
+            }
+        }
         v.placeName = v.placeName.trimmed
         v.regionID = v.regionID.trimmed
         v.countryID = v.countryID.trimmed

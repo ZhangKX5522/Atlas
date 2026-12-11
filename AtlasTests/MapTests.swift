@@ -12,6 +12,97 @@ private final class MapFrameProbe {
 
 @MainActor
 final class MapTests: XCTestCase {
+    func testPrefectureDetailKeepsOnlyExplicitNamesAndStillSelectsWuhan() throws {
+        _ = NSApplication.shared
+        let catalog = try GeoCatalog.load()
+        let canvas = AtlasMapCanvas(frame: CGRect(x: 0, y: 0, width: 720, height: 480))
+        let window = NSWindow(contentRect: canvas.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = canvas
+        window.orderFront(nil)
+        window.displayIfNeeded()
+        defer { canvas.shutdown(); window.close() }
+        let id = "CN-420100"
+        let wuhan = AtlasRouteStop(name: "武汉市", latitude: 30.59, longitude: 114.3)
+        canvas.update(catalog: catalog, visited: [id], routes: [], selection: nil, paper: false,
+                      reduced: true, request: AtlasMapRequest(action: .locate(wuhan)))
+        let plate = try XCTUnwrap(canvas.plate)
+        XCTAssertGreaterThan(canvas.viewport.scale, 35)
+        XCTAssertTrue(plate.labelFeatures(visited: [id]).allSatisfy { $0.region.kind == .country })
+        let ink = MapInkLayer()
+        func visibleLabels(_ priority: [AtlasRouteStop]) throws -> Int {
+            ink.update(view: canvas.viewport, plate: plate, ink: MapInks(paper: false), visited: [id],
+                       drawings: [], playing: nil, progress: nil, time: 0, priority: priority,
+                       obstacles: [], fontScale: 1, displayScale: 2)
+            let text = try XCTUnwrap(ink.sublayers?.last)
+            return text.sublayers?.filter { !$0.isHidden }.count ?? 0
+        }
+        XCTAssertEqual(try visibleLabels([]), 0)
+        XCTAssertEqual(try visibleLabels([wuhan]), 1)
+        XCTAssertEqual(try visibleLabels([]), 0)
+        var selection: String?
+        canvas.onSelection = { selection = $0 }
+        let center = CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: center, modifierFlags: [],
+                timestamp: CACurrentMediaTime(), windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1))
+            window.sendEvent(event)
+        }
+        XCTAssertEqual(selection, id)
+    }
+
+    func testZoomBlendsBothWaysAndKeepsPreviousTilesUntilReplacementIsReady() async throws {
+        _ = NSApplication.shared
+        let plate = MapPlate(catalog: try GeoCatalog.load())
+        let map = MapBasemapLayer()
+        let size = CGSize(width: 480, height: 360)
+        let host = NSView(frame: CGRect(origin: .zero, size: size))
+        host.wantsLayer = true
+        let window = NSWindow(contentRect: host.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        let root = try XCTUnwrap(host.layer)
+        root.addSublayer(map.terrain)
+        root.addSublayer(map.cityBorders)
+        window.orderFront(nil)
+        window.displayIfNeeded()
+        defer { map.suspend(); window.close() }
+        let center = AtlasProjection.project(GeoPoint(longitude: 114.3, latitude: 30.59))
+        let base = MapViewport(size: size, camera: MapCamera()).baseScale
+        func zoom(_ scale: CGFloat, reduced: Bool = false) {
+            let camera = MapCamera(center: center, zoom: scale / base)
+            map.update(plate: plate, view: MapViewport(size: size, camera: camera),
+                       paper: false, displayScale: 2, reduced: reduced)
+        }
+        for scale in [10, 12, 14, 18, 22, 18, 14, 12, 10] {
+            zoom(CGFloat(scale))
+            let detail = try XCTUnwrap(map.terrain.sublayers?.first?.sublayers?.last)
+            XCTAssertEqual(map.cityBorders.opacity, scale < 12 ? 0 : (scale == 12 ? 0.5 : 1), accuracy: 0.001)
+            XCTAssertEqual(detail.opacity, scale < 18 ? 0 : (scale == 18 ? 0.5 : 1), accuracy: 0.001)
+        }
+        let borders = try XCTUnwrap(map.cityBorders.sublayers?.first)
+        func waitForGrid(after old: CALayer?) async throws -> CALayer {
+            let deadline = CACurrentMediaTime() + 5
+            while CACurrentMediaTime() < deadline {
+                if let grid = borders.sublayers?.last, grid !== old { return grid }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            return try XCTUnwrap(nil, "The complete grid should reach the compositor")
+        }
+        zoom(24, reduced: true)
+        let previous = try await waitForGrid(after: nil)
+        XCTAssertNil(previous.animation(forKey: "atlas.level"))
+        XCTAssertTrue(previous.sublayers?.contains { $0.contents != nil } == true)
+        zoom(42)
+        XCTAssertTrue(borders.sublayers?.last === previous)
+        let replacement = try await waitForGrid(after: previous)
+        XCTAssertNotNil(replacement.animation(forKey: "atlas.level"))
+        zoom(42, reduced: true)
+        XCTAssertNil(replacement.animation(forKey: "atlas.level"))
+        XCTAssertNil(previous.superlayer)
+    }
+
     func testProjectionPolesSeamAndPacificViewport() throws {
         for latitude in [-90.0, -80, -23.4, 0, 31.2, 68, 90] {
             for longitude in [-180.0, -75, 0, 120, 179.999] {

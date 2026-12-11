@@ -169,7 +169,7 @@ final class MapPlate {
         return context.makeImage()
     }
 
-    private lazy var byArea = (countries + prefectures).sorted {
+    private lazy var byArea = countries.sorted {
         $0.primaryBounds.width * $0.primaryBounds.height > $1.primaryBounds.width * $1.primaryBounds.height
     }
     private var labelOrder: (ids: Set<String>, features: [Feature])?

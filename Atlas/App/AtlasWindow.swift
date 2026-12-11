@@ -201,7 +201,13 @@ private struct AtlasSheetHost: View {
                 }
             } else { ProgressView("正在载入地图…").padding(32) }
         case .journey(let journey):
-            JourneyEditor(library: library, journey: journey) { _ in didSave() }
+            JourneyEditor(library: library, journey: journey, catalog: catalog) { id in
+                didSave()
+                if journey == nil && library.visits.contains(where: { $0.journeyIDs.contains(id) }) {
+                    state.navigate(.journeys)
+                    state.openJourney = id
+                }
+            }
         case .search:
             if let catalog {
                 AtlasSearch(catalog: catalog, inspect: state.showPlace) { place in state.sheet = .visit(nil, place, nil) }
