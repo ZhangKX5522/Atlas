@@ -9,7 +9,7 @@ Atlas 支持 iOS 17.0 及以上。旅行、到访和照片原件都保存在本�
 3. 用线连接并解锁 iPhone，按提示信任 Mac。若系统要求开启开发者模式，前往手机「设置 → 隐私与安全性 → 开发者模式」，按提示重启并确认。[Apple 开发者模式说明](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)
 4. 在 Xcode 工具栏选择 **AtlasPhone** scheme，运行设备选刚连接的 iPhone，按 **⌘R**。此方式无需安装模拟器。开发签名的可用期限由嵌入应用的描述文件决定。到期后用有效的描述文件重新签名并安装。[Apple 真机运行说明](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)
 
-本次随附的 `Atlas-iPhone-1.1-Development.ipa` 为指定测试设备的开发签名包。其描述文件有效至北京时间 **2026 年 12 月 16 日 23:05**。请使用相同的应用标识更新安装，以便继续使用本机资料库。首次启动若提示未受信任，可在手机「设置 → 通用 → VPN 与设备管理」依系统提示信任开发者。
+本次随附的 `Atlas-iPhone-1.2-Development.ipa` 为指定测试设备的开发签名包。其描述文件有效至北京时间 **2026 年 12 月 16 日 23:05**。请使用相同的应用标识更新安装，以便继续使用本机资料库。首次启动若提示未受信任，可在手机「设置 → 通用 → VPN 与设备管理」依系统提示信任开发者。
 
 ## 记下并回看一段旅行
 

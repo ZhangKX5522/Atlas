@@ -47,6 +47,7 @@ xcodebuild -project Atlas.xcodeproj -scheme Atlas -destination 'platform=macOS' 
 ./Tools/package.sh
 ```
 
+- [iPhone 地图拖动与镜头回放的性能对照](Docs/Verification/MapMotion/验收.md)
 - [地图缩放限位、固定导出画幅及真机样图](Docs/Verification/MapExport/验收.md)
 - [1.2 设计、实拍与无障碍验证](Docs/Design-1.2.md)
 - [1.1 界面、动效与更新验证](Docs/Interaction-1.1.md)
