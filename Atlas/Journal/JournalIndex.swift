@@ -103,6 +103,12 @@ struct JournalIndex {
         visit.journeySummary(primaryName: visit.journeyID.flatMap { journeyByID[$0]?.name })
     }
 
+    /// A missing or deleted itinerary always resolves to the footprint-only map.
+    func mapRoute(_ id: String?) -> AtlasRoute? {
+        guard let id else { return nil }
+        return routes.first { $0.id == id }
+    }
+
     private static func order(_ a: PlaceGroup, _ b: PlaceGroup) -> Bool {
         if a.visits.count != b.visits.count { return a.visits.count > b.visits.count }
         if a.visits.first?.arrival != b.visits.first?.arrival {

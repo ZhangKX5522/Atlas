@@ -26,6 +26,39 @@ final class AtlasDesignTests: XCTestCase {
         }
     }
 
+    func testActionLabelsRemainLegibleOnGlassAndSolidBackgrounds() throws {
+        var lowest = CGFloat.infinity
+        for scheme in [ColorScheme.light, .dark] {
+            for prominent in [false, true] {
+                for destructive in [false, true] {
+                    for enabled in [false, true] {
+                        let ink = AtlasActionInk(scheme: scheme, prominent: prominent,
+                                                 destructive: destructive, enabled: enabled)
+                        let label = luminance(ink.foreground)
+                        let shade = try XCTUnwrap(NSColor(ink.fill).usingColorSpace(.sRGB))
+                        // Check both luminance extremes under glass, including linear-light
+                        // compositing, and the opaque accessibility fallback.
+                        for backdrop in [CGFloat(0), 1] {
+                            let alpha = CGFloat(ink.coverage)
+                            let floor = (1 - alpha) * backdrop
+                            let rgb = Color(.sRGB, red: shade.redComponent * alpha + floor,
+                                            green: shade.greenComponent * alpha + floor,
+                                            blue: shade.blueComponent * alpha + floor)
+                            let fill = luminance(ink.fill)
+                            for background in [fill, fill * alpha + floor, luminance(rgb)] {
+                                let ratio = (max(label, background) + 0.05) / (min(label, background) + 0.05)
+                                XCTAssertGreaterThanOrEqual(ratio, 4.5,
+                                    "\(scheme) prominent=\(prominent) destructive=\(destructive) enabled=\(enabled)")
+                                lowest = min(lowest, ratio)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        print(String(format: "ATLAS_ACTION_CONTRAST minimum=%.3f", lowest))
+    }
+
     private func luminance(_ color: Color) -> CGFloat {
         guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return .nan }
         func linear(_ value: CGFloat) -> CGFloat {

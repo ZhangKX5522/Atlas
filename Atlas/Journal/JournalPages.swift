@@ -85,19 +85,11 @@ struct JourneysPage: View {
                 try await library.saveFromEditor(journey, including: ids)
             }
         }
-        .alert(
-            "删除这段旅行？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            presenting: deleting
-        ) { journey in
-            Button("取消", role: .cancel) {}
-            Button("删除旅行", role: .destructive) {
-                do {
-                    try library.deleteJourney(journey.id)
-                    state.openJourney = nil
-                } catch { library.errorMessage = error.localizedDescription }
+        .sheet(item: $deleting) { journey in
+            AtlasDeleteConfirmation.journey(journey) {
+                try library.deleteJourney(journey.id)
+                state.openJourney = nil
             }
-        } message: { journey in
-            Text("删除「" + journey.name + "」后，到访记录和照片仍可在时间线中查看。")
         }
     }
 
@@ -117,7 +109,8 @@ struct JourneysPage: View {
                     if !visits.isEmpty {
                         Text(JournalDates.range(visits)).font(.callout).foregroundStyle(Ink.muted)
                             .monospacedDigit().padding(.top, 4)
-                        JourneyImprint(visits: visits, catalog: catalog, labeled: true, showBothEnds: true)
+                        JourneyImprint(visits: visits, catalog: catalog, labeled: true,
+                                       showBothEnds: true, style: .detail)
                             .frame(maxWidth: .infinity)
                             .frame(height: min(205, max(113, viewport.size.height * 0.32)))
                             .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -146,13 +139,15 @@ struct JourneysPage: View {
                         }
                         Menu {
                             Button("编辑旅行") { state.sheet = .journey(journey) }
-                            Button("删除旅行…", role: .destructive) { deleting = journey }
+                            Button(role: .destructive) { deleting = journey } label: {
+                                Label("删除旅行…", systemImage: "trash")
+                            }
                         } label: {
                             Image(systemName: "ellipsis").font(.body.weight(.semibold))
                                 .frame(width: 34, height: 34).contentShape(Circle())
                         }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
                             .atlasGlass(radius: 17, interactive: true)
-                            .accessibilityLabel("旅行操作").help("旅行操作")
+                            .accessibilityLabel("旅行操作").help("旅行操作").accessibilityIdentifier("journey.actions")
                     }.padding(.vertical, 9)
                     Hairline()
                     if visits.isEmpty {
@@ -162,11 +157,19 @@ struct JourneysPage: View {
                         ) { state.sheet = .visit(nil, nil, journey.id) }
                     } else {
                         ForEach(Array(visits.enumerated()), id: \.element.id) { offset, visit in
-                            VisitRow(visit: visit, secondary: visit.countryName, stopNumber: offset + 1) {
+                            VisitRow(visit: visit, secondary: visit.countryName == visit.placeName ? "" : visit.countryName, stopNumber: offset + 1) {
                                 state.sheet = .detail(visit.id)
                             }
                         }
                     }
+                    Button(role: .destructive) { deleting = journey } label: {
+                        Label("删除旅行…", systemImage: "trash")
+                    }
+                    .buttonStyle(AtlasAction())
+                    .accessibilityIdentifier("journey.delete")
+                    .help("删除这本手记，保留到访记录与照片")
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.vertical, 18)
                 }
             }
         }
@@ -263,7 +266,7 @@ struct TimelinePage: View {
                             ForEach(groups[y] ?? []) { v in
                                 VisitRow(
                                     visit: v,
-                                    secondary: [v.countryName, index.journeySummary(for: v),
+                                    secondary: [v.countryName == v.placeName ? nil : v.countryName, index.journeySummary(for: v),
                                                 v.tags.first.map { "#" + $0 }]
                                         .compactMap { $0 }.joined(separator: " · "), calendarMargin: true
                                 ) { state.sheet = .detail(v.id) }

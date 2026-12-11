@@ -60,12 +60,14 @@ final class AtlasState: ObservableObject {
         if section == destination {
             navigate(destination)
         } else {
+            routeID = nil
             section = destination
             mapRequest = nil
         }
     }
 
     func navigate(_ destination: AtlasSection) {
+        routeID = nil
         section = destination
         if destination == .journeys { openJourney = nil }
         if destination == .places { groupFilter = nil }
@@ -77,6 +79,7 @@ final class AtlasState: ObservableObject {
     }
 
     func showRegion(_ id: String) {
+        routeID = nil
         section = .map
         selectedPlace = nil
         selectedRegion = id
@@ -105,6 +108,16 @@ final class AtlasState: ObservableObject {
             action: .locate(
                 AtlasRouteStop(name: visit.placeName, latitude: visit.latitude, longitude: visit.longitude)))
     }
+    func showJourney(_ id: UUID) {
+        navigate(.journeys)
+        openJourney = id
+    }
+
+    func closeReplay() {
+        routeID = nil
+        mapRequest = AtlasMapRequest(action: .stop)
+    }
+
     func replay(_ journey: Journey) {
         section = .map
         selectedPlace = nil

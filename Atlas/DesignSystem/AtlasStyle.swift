@@ -72,49 +72,6 @@ struct CompassMark: View {
     }
 }
 
-struct AtlasAction: ButtonStyle {
-    var prominent = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        Face(label: configuration.label, pressed: configuration.isPressed, prominent: prominent)
-    }
-
-    private struct Face: View {
-        let label: ButtonStyleConfiguration.Label
-        let pressed: Bool
-        let prominent: Bool
-        @State private var hovering = false
-        @Environment(\.atlasMotion) private var motion
-        @Environment(\.isEnabled) private var enabled
-        @Environment(\.colorSchemeContrast) private var contrast
-
-        var body: some View {
-            let capsule = Capsule(style: .continuous)
-            label
-                .font(.body.weight(.medium))
-                .padding(.horizontal, 14).frame(minHeight: 34)
-                .foregroundStyle(prominent ? Ink.onSolid : Ink.text)
-                .background {
-                    capsule.fill(prominent ? Ink.solid : (hovering ? Ink.selected : Ink.paper))
-                    if prominent {
-                        capsule.fill(Color.white.opacity(pressed ? 0.0 : (hovering ? 0.11 : 0.025)))
-                    }
-                }
-                .overlay {
-                    capsule.strokeBorder(prominent ? Ink.onSolid.opacity(0.18) : (contrast == .increased ? Ink.muted : Ink.rule), lineWidth: 1)
-                        .allowsHitTesting(false)
-                }
-                .contentShape(capsule)
-                
-                .scaleEffect(pressed && !motion.reduced ? 0.978 : 1)
-                .opacity(enabled ? (pressed ? 0.88 : 1) : 0.54)
-                .onHover { hovering = $0 }
-                .animation(motion.response, value: hovering)
-                .animation(motion.response, value: pressed)
-        }
-    }
-}
-
 struct Hairline: View {
     var body: some View { Rectangle().fill(Ink.rule).frame(height: 1).accessibilityHidden(true) }
 }

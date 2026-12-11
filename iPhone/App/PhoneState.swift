@@ -11,7 +11,14 @@ final class PhoneState: ObservableObject {
         let content: Content
     }
 
-    @Published var tab: Tab = .map
+    @Published var tab: Tab = .map {
+        didSet {
+            if oldValue == .map && tab != .map {
+                routeID = nil
+                mapRequest = nil
+            }
+        }
+    }
     @Published var sheet: Sheet?
     @Published var selected: GeoPlace?
     @Published var mapRequest: AtlasMapRequest?
@@ -58,5 +65,10 @@ final class PhoneState: ObservableObject {
         selected = nil
         routeID = journey.id.uuidString
         mapRequest = AtlasMapRequest(action: .playRoute(journey.id.uuidString))
+    }
+
+    func closeReplay() {
+        routeID = nil
+        mapRequest = AtlasMapRequest(action: .stop)
     }
 }

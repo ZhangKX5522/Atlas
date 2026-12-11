@@ -2,6 +2,7 @@ import UIKit
 import QuartzCore
 
 struct PhoneMapStory: Equatable {
+    let routeID: String
     let title: String
     let from: String
     let to: String
@@ -43,7 +44,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
     private var pairChanged = false
     private var flight: MapCameraFlight?
     private var play: (route: PhoneChartRoute, start: Double)?
-    private var story: PhoneMapStory?
+    private(set) var story: PhoneMapStory?
     private var arrival: AtlasRouteStop?
     private var previousSize = CGSize.zero
     private var opening = true
@@ -136,7 +137,10 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
             dirty = true
         }
         if self.routes != routes {
-            if let play, !routes.contains(play.route.drawing.route) { cancel() }
+            if let id = story?.routeID,
+               self.routes.first(where: { $0.id == id }) != routes.first(where: { $0.id == id }) {
+                cancel()
+            }
             let old = Dictionary(drawings.map { ($0.drawing.route.id,$0) }, uniquingKeysWith: { a,_ in a })
             drawings = routes.map { route in
                 if let item = old[route.id], item.drawing.route == route { return item }
@@ -292,7 +296,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
 
     private func storyFor(_ chart: PhoneChartRoute, leg: Int, arrived: Bool) -> PhoneMapStory {
         let route = chart.drawing.route
-        return PhoneMapStory(title: route.title, from: route.stops[leg].name, to: route.stops[leg+1].name,
+        return PhoneMapStory(routeID: route.id, title: route.title, from: route.stops[leg].name, to: route.stops[leg+1].name,
                              leg: leg, total: chart.drawing.legs.count, arrived: arrived)
     }
     private func setStory(_ value: PhoneMapStory?) {

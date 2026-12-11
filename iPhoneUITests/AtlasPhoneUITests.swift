@@ -179,7 +179,19 @@ final class AtlasPhoneUITests: XCTestCase {
         capture(app, "New-journey-map")
         app.buttons["journey.save"].tap()
         XCTAssertTrue(app.buttons["phone.journey.replay"].waitForExistence(timeout: 8))
+        let remove = app.buttons["journey.delete"]
+        if !remove.isHittable { app.swipeUp() }
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        capture(app, "Journey-detail-actions")
+        remove.tap()
+        let confirm = app.buttons["journey.delete.confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        capture(app, "Delete-journey-review")
+        app.buttons["journey.delete.cancel"].tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["phone.journey.replay"].exists)
         app.tabBars.buttons["地图"].tap()
+        capture(app, "Home-without-itinerary")
         app.buttons["phone.map.menu"].tap()
         let discover = app.buttons["phone.map.discover"]
         XCTAssertTrue(discover.waitForExistence(timeout: 6))
@@ -230,6 +242,21 @@ final class AtlasPhoneUITests: XCTestCase {
         app.terminate()
         let reopened = launch(session, appearance: "dark")
         XCTAssertTrue(reopened.buttons["phone.map.menu"].waitForExistence(timeout: 10))
+        capture(reopened, "Home-after-playback")
+        reopened.tabBars.buttons["手记"].tap()
+        let trip = reopened.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'phone.journey.row.'")).firstMatch
+        XCTAssertTrue(trip.waitForExistence(timeout: 6))
+        capture(reopened, "Journeys-cover-dark")
+        trip.tap()
+        XCTAssertTrue(reopened.buttons["phone.journey.replay"].waitForExistence(timeout: 6))
+        let delete = reopened.buttons["journey.delete"]
+        if !delete.isHittable { reopened.swipeUp() }
+        delete.tap()
+        let confirm = reopened.buttons["journey.delete.confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        capture(reopened, "Delete-journey-dark")
+        confirm.tap()
+        XCTAssertTrue(delete.waitForNonExistence(timeout: 6))
         reopened.tabBars.buttons["足迹"].tap()
         let group = reopened.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "phone.place.row.")).firstMatch
         XCTAssertTrue(group.waitForExistence(timeout: 8))

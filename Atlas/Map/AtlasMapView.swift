@@ -33,6 +33,7 @@ extension MapInks {
 }
 
 struct MapRouteStory: Equatable {
+    let routeID: String
     let title: String
     let from: String
     let to: String
@@ -59,7 +60,7 @@ struct AtlasMapView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.atlasMotion) private var motion
     @AppStorage("atlas.map.paper") private var paper = false
-    @State private var localRequest: AtlasMapRequest?
+    @State private var localRequest: (parent: UUID?, command: AtlasMapRequest)?
     @State private var playing: String?
     @State private var arrival: String?
     @State private var leg = 0
@@ -70,18 +71,24 @@ struct AtlasMapView: View {
     private var playable: [AtlasRoute] { routes.filter { $0.stops.count > 1 } }
     private var activeRoute: AtlasRoute? { playing.flatMap { id in routes.first { $0.id == id } } }
     private var reduced: Bool { reduceMotion || systemReduceMotion || motion.reduced }
+    private var effectiveRequest: AtlasMapRequest? {
+        // A fresh external replay must reach the canvas with its route, in the same update.
+        guard let localRequest, localRequest.parent == request?.id else { return request }
+        return localRequest.command
+    }
 
     private var story: MapRouteStory? {
         guard let id = arrival ?? playing, let route = routes.first(where: { $0.id == id }),
               route.stops.count >= 2 else { return nil }
         let index = arrival == nil ? min(leg, route.stops.count - 2) : route.stops.count - 2
-        return MapRouteStory(title: route.title, from: route.stops[index].name,
+        return MapRouteStory(routeID: id, title: route.title, from: route.stops[index].name,
                              to: route.stops[index + 1].name, arrived: arrival != nil)
     }
 
     var body: some View {
         CanvasBridge(catalog: catalog, visitedIDs: visitedIDs, routes: routes, selection: $selection,
-                     paper: paper, reduced: reduced, isActive: isActive, request: localRequest,
+                     paper: paper, reduced: reduced, isActive: isActive,
+                     request: effectiveRequest,
                      obstacles: Array(controlFrames.values) + labelObstacles,
                      note: noteFrame.map { MapNote(frame: $0, strong: reduceTransparency || contrast == .increased) },
                      differentiated: differentiate || contrast == .increased, textScale: max(1, labelPointSize / 11.5),
@@ -128,7 +135,7 @@ struct AtlasMapView: View {
             .onPreferenceChange(MapObstacleFrames.self) { controlFrames = $0 }
             .clipped()
             .onChange(of: story) { _, new in onStory?(new) }
-            .onChange(of: request, initial: true) { _, new in localRequest = new }
+            .onChange(of: request) { _, _ in localRequest = nil }
             .onChange(of: isActive) { _, active in
                 if !active {
                     showsAppearance = false
@@ -243,7 +250,9 @@ struct AtlasMapView: View {
         .help(label)
     }
 
-    private func send(_ action: AtlasMapRequest.Action) { localRequest = AtlasMapRequest(action: action) }
+    private func send(_ action: AtlasMapRequest.Action) {
+        localRequest = (request?.id, AtlasMapRequest(action: action))
+    }
 }
 
 private struct MapControlStyle: ButtonStyle {

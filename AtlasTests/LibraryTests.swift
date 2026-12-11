@@ -61,6 +61,7 @@ final class LibraryTests: XCTestCase {
         try lib.deleteVisit(june.id)
         let restarted = TravelLibrary(directory: dir)
         XCTAssertEqual(restarted.visits.map(\.id), [july.id])
+        XCTAssertEqual(JournalIndex(visits: restarted.visits).visitedIDs, ["FRA"])
         XCTAssertEqual(restarted.journeys.map(\.id), [trip.id])
         try restarted.deleteJourney(trip.id)
         XCTAssertEqual(restarted.visits.count, 1)

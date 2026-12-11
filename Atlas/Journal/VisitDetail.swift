@@ -125,7 +125,7 @@ struct VisitDetail: View {
                         Spacer()
                         Button("保留记录") { deleting = false }.buttonStyle(AtlasAction())
                             .accessibilityIdentifier("visit.delete.cancel")
-                        Button("确认删除") {
+                        Button("确认删除", role: .destructive) {
                             do {
                                 try library.deleteVisit(visit.id)
                                 dismiss()
@@ -133,10 +133,10 @@ struct VisitDetail: View {
                                 failure = error.localizedDescription
                                 deleting = false
                             }
-                        }.buttonStyle(AtlasDeleteAction()).accessibilityIdentifier("visit.delete.confirm")
+                        }.buttonStyle(AtlasAction(prominent: true)).accessibilityIdentifier("visit.delete.confirm")
                             .accessibilityHint("删除这次到访和仅由它引用的照片")
                     } else {
-                        Button("删除记录…") { deleting = true }.buttonStyle(AtlasAction())
+                        Button("删除记录…", role: .destructive) { deleting = true }.buttonStyle(AtlasAction())
                             .accessibilityIdentifier("visit.delete")
                         Spacer()
                         Button("编辑记录") { state.sheet = .visit(visit, nil, nil) }
@@ -213,16 +213,5 @@ private struct VisitAlbum: View {
             }
         }.padding(16).frame(width: 620, height: 455).background(Ink.paper)
             .animation(motion.reveal, value: current.id)
-    }
-}
-
-private struct AtlasDeleteAction: ButtonStyle {
-    @Environment(\.atlasMotion) private var motion
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.system(size: 13, weight: .semibold))
-            .padding(.horizontal, 14).frame(height: 34).foregroundStyle(.white)
-            .background(Color(red: 0.62, green: 0.20, blue: 0.16), in: Capsule())
-            .opacity(configuration.isPressed ? 0.75 : 1)
-            .animation(motion.response, value: configuration.isPressed)
     }
 }

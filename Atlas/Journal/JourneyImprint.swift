@@ -6,34 +6,91 @@ import ImageIO
 import SwiftUI
 
 struct JourneyTrace: Sendable {
+    enum Style: Sendable { case cover, editor, detail }
     let points: [CGPoint]
     let stops: [CGPoint]
     let bounds: CGRect
+    private let stopIndices: [Int]
 
-    init(coordinates: [GeoPoint]) {
+    init(coordinates: [GeoPoint], style: Style = .detail) {
         guard let first = coordinates.first else {
-            points = []; stops = []; bounds = .null
+            points = []; stops = []; bounds = .null; stopIndices = []
             return
         }
         let origin = AtlasProjection.project(first)
-        var path = [origin]
+        var path = style == .cover ? [] : [origin]
         var nodes = [origin]
+        var indices = [0]
         var extent = CGRect(origin: origin, size: .zero)
         for (a, b) in zip(coordinates, coordinates.dropFirst()) {
             if Task.isCancelled { break }
             let reference: Double? = nodes.last.map { Double($0.x) }
+            if style == .cover {
+                // Covers show the places, reserving the route for the open
+                // journal. Skip sampling great circles while scrolling lists.
+                var point = AtlasProjection.project(b)
+                point.x = AtlasProjection.nearestLongitude(point.x, to: reference ?? point.x)
+                nodes.append(point)
+                extent = extent.union(CGRect(origin: point, size: .zero))
+                continue
+            }
             let leg = AtlasRouteLeg(from: a, to: b, previousLongitude: reference)
             // A miniature needs fewer samples than a full-screen route playback.
             let stride = max(1, leg.points.count / 48)
             for i in Swift.stride(from: stride, to: leg.points.count - 1, by: stride) {
                 path.append(leg.points[i])
             }
-            if let end = leg.points.last { path.append(end); nodes.append(end) }
+            if let end = leg.points.last {
+                path.append(end)
+                nodes.append(end)
+                indices.append(path.count - 1)
+            }
             extent = extent.union(leg.bounds)
         }
         self.points = path
         self.stops = nodes
         self.bounds = extent
+        stopIndices = indices
+    }
+
+    struct Frame {
+        let station: Int
+        let pointIndex: Int
+        let tip: CGPoint?
+        let pulse: Double
+    }
+
+    // Give each arrival a short pause. Long journals still finish their
+    // introductory trace within nine seconds, independently of frame rate.
+    private var legDuration: Double { min(1.4, 8.4 / Double(max(1, stops.count - 1))) }
+    var duration: Double { points.isEmpty ? 0 : legDuration * Double(stops.count - 1) + 0.54 }
+
+    func frame(at elapsed: TimeInterval) -> Frame? {
+        guard !stops.isEmpty else { return nil }
+        if points.isEmpty {
+            return Frame(station: stops.count - 1, pointIndex: 0, tip: nil, pulse: 1)
+        }
+        guard elapsed < duration else {
+            return Frame(station: stops.count - 1, pointIndex: points.count - 1, tip: nil, pulse: 1)
+        }
+        let time = max(0, elapsed)
+        let station = min(stops.count - 1, Int(time / legDuration))
+        let local = time - Double(station) * legDuration
+        let first = stopIndices[station]
+        guard station + 1 < stops.count else {
+            return Frame(station: station, pointIndex: first, tip: nil, pulse: min(1, local / 0.54))
+        }
+        let pause = min(0.30, legDuration * 0.24)
+        let t = max(0, (local - pause) / (legDuration - pause))
+        let eased = t * t * (3 - 2 * t)
+        let last = stopIndices[station + 1]
+        let position = Double(first) + eased * Double(last - first)
+        let index = min(last - 1, Int(position))
+        let fraction = position - Double(index)
+        let a = points[index], b = points[index + 1]
+        let tip = CGPoint(x: a.x + (b.x - a.x) * fraction, y: a.y + (b.y - a.y) * fraction)
+        return Frame(station: station, pointIndex: index, tip: t > 0 ? tip : nil,
+                     pulse: min(1, local / min(0.54, legDuration)))
     }
 }
 
@@ -42,10 +99,14 @@ struct JourneyImprint: View {
     var catalog: GeoCatalog? = nil
     var labeled = false
     var showBothEnds = false
+    var style: JourneyTrace.Style = .editor
     @State private var trace: JourneyTrace?
+    @State private var revealStart: Date?
+    @State private var hasRevealed = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.atlasMotion) private var motion
+    @Environment(\.isEnabled) private var enabled
 
     private static let overviewPixels = 1300
     private static let dayPlate = loadPlate("AtlasPaperPlate")
@@ -65,19 +126,53 @@ struct JourneyImprint: View {
 
     var body: some View {
         let coordinates = visits.map { GeoPoint(longitude: $0.longitude, latitude: $0.latitude) }
-        Canvas { initial, size in
-            var context = initial
-            guard !size.width.isZero, !size.height.isZero, let trace, !trace.bounds.isNull else { return }
-            let box = trace.bounds
-            let insetX = min(size.width * 0.13, 42)
-            let insetY = min(size.height * 0.22, 37)
-            let minExtent = box.width < 0.0001 && box.height < 0.0001 ? 7.0 : 0.003
-            let scale = min((size.width - 2 * insetX) / max(minExtent, box.width),
-                            (size.height - 2 * insetY) / max(minExtent, box.height))
-            let center = CGPoint(x: box.midX, y: box.midY)
-            func screen(_ point: CGPoint) -> CGPoint {
-                AtlasProjection.screenPoint(point, center: center, scale: scale, size: size)
+        GeometryReader { proxy in
+            if let trace, !trace.bounds.isNull, trace.stops.count == visits.count,
+               proxy.size.width > 0, proxy.size.height > 0 {
+                imprint(trace, size: proxy.size)
             }
+        }
+        .clipped().allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("journey.imprint")
+        .accessibilityLabel(style == .cover ? "到访地点" : "路线图")
+        .accessibilityValue([visits.first.map { "起点 " + $0.placeName },
+            visits.count > 1 ? visits.last.map { "终点 " + $0.placeName } : nil, "\(visits.count) 站"]
+            .compactMap { $0 }.joined(separator: "，"))
+        .task(id: coordinates) {
+            revealStart = nil
+            let style = self.style
+            let work = Task.detached(priority: .userInitiated) { JourneyTrace(coordinates: coordinates, style: style) }
+            let built = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            guard !Task.isCancelled else { return }
+            trace = built
+            guard style == .detail, !hasRevealed else { return }
+            hasRevealed = true
+            guard !motion.reduced, enabled else { return }
+            revealStart = Date()
+            do { try await Task.sleep(for: .seconds(built.duration)) } catch { return }
+            revealStart = nil
+        }
+        .onChange(of: motion.reduced || !enabled) { _, paused in
+            if paused { revealStart = nil }
+        }
+        .onDisappear { revealStart = nil }
+    }
+
+    private func imprint(_ trace: JourneyTrace, size: CGSize) -> some View {
+        let box = trace.bounds
+        let insetX = min(size.width * 0.13, 42)
+        let insetY = min(size.height * 0.22, 37)
+        let minExtent = box.width < 0.0001 && box.height < 0.0001 ? 7.0 : 0.003
+        let scale = min((size.width - 2 * insetX) / max(minExtent, box.width),
+                        (size.height - 2 * insetY) / max(minExtent, box.height))
+        let center = CGPoint(x: box.midX, y: box.midY)
+        func screen(_ point: CGPoint) -> CGPoint {
+            AtlasProjection.screenPoint(point, center: center, scale: scale, size: size)
+        }
+        // Keep the geography out of the display-link updates. Only the
+        // route, advancing tip and arrival rings change during the reveal.
+        return Canvas { context, _ in
             let extent = CGRect(x: center.x - size.width / (2 * scale),
                                 y: center.y - size.height / (2 * scale),
                                 width: size.width / scale, height: size.height / scale)
@@ -118,46 +213,64 @@ struct JourneyImprint: View {
                 }
             }
             context.stroke(graticule, with: .color(Ink.accent.opacity(0.22)), lineWidth: 0.5)
-            let path = Path { line in
-                for (i, point) in trace.points.enumerated() {
-                    if i == 0 { line.move(to: screen(point)) } else { line.addLine(to: screen(point)) }
+        }
+        .overlay {
+            if let start = revealStart, !motion.reduced, enabled {
+                TimelineView(.animation) { timeline in
+                    routeLayer(trace, at: timeline.date.timeIntervalSince(start), screen: screen)
                 }
+            } else {
+                routeLayer(trace, at: trace.duration, screen: screen)
             }
-            context.stroke(path, with: .color(Ink.paper.opacity(0.84)), style: StrokeStyle(lineWidth: labeled ? 4.2 : 3.2, lineCap: .round, lineJoin: .round))
-            context.stroke(path, with: .color(Ink.accent), style: StrokeStyle(lineWidth: labeled ? 2 : 1.4, lineCap: .round, lineJoin: .round))
-            for (i, point) in trace.stops.enumerated() {
-                let end = i == trace.stops.count - 1
+        }
+    }
+
+    private func routeLayer(_ trace: JourneyTrace, at time: TimeInterval,
+                            screen: @escaping (CGPoint) -> CGPoint) -> some View {
+        Canvas { initial, size in
+            var context = initial
+            guard let frame = trace.frame(at: time) else { return }
+            if let origin = trace.points.first, frame.pointIndex > 0 || frame.tip != nil {
+                let path = Path { line in
+                    line.move(to: screen(origin))
+                    for point in trace.points[...frame.pointIndex].dropFirst() { line.addLine(to: screen(point)) }
+                    if let tip = frame.tip { line.addLine(to: screen(tip)) }
+                }
+                context.stroke(path, with: .color(Ink.paper.opacity(0.84)), style: StrokeStyle(lineWidth: labeled ? 4.2 : 3.2, lineCap: .round, lineJoin: .round))
+                context.stroke(path, with: .color(Ink.accent), style: StrokeStyle(lineWidth: labeled ? 2 : 1.4, lineCap: .round, lineJoin: .round))
+            }
+            if let tip = frame.tip {
+                let point = screen(tip)
+                let dot = Path(ellipseIn: CGRect(x: point.x - 3, y: point.y - 3, width: 6, height: 6))
+                context.fill(dot, with: .color(Ink.accent))
+                context.stroke(dot, with: .color(Ink.paper), lineWidth: 1)
+            }
+            for (i, point) in trace.stops[...frame.station].enumerated() {
+                let end = i == frame.station
                 let radius: Double = end ? (labeled ? 4.6 : 3.3) : (labeled ? 3.2 : 2.3)
                 let p = screen(point)
-                let node = Path(ellipseIn: CGRect(x: p.x - radius, y: p.y - radius, width: 2 * radius, height: 2 * radius))
+                let bounds = CGRect(x: p.x - radius, y: p.y - radius, width: 2 * radius, height: 2 * radius)
+                if end && frame.pulse < 1 {
+                    let reach = 12 * (1 - pow(1 - frame.pulse, 2))
+                    let ring = Path(ellipseIn: bounds.insetBy(dx: -reach, dy: -reach))
+                    context.stroke(ring, with: .color(Ink.accent.opacity(0.7 * (1 - frame.pulse))), lineWidth: 1.5)
+                }
+                let node = Path(ellipseIn: bounds)
                 context.fill(node, with: .color(end ? Ink.accent : Ink.paper))
                 context.stroke(node, with: .color(end ? Ink.paper : Ink.accent), lineWidth: 1.4)
             }
             if labeled {
                 var occupied: [CGRect] = []
-                if showBothEnds, visits.count > 1, let origin = trace.stops.first, let name = visits.first?.placeName {
+                let showOrigin = showBothEnds && visits.count > 1
+                if showOrigin, let origin = trace.stops.first, let name = visits.first?.placeName {
                     annotate("出发 · " + name, at: screen(origin), above: false, in: &context,
                              size: size, occupied: &occupied)
                 }
-                if let end = trace.stops.last, let name = visits.last?.placeName {
-                    let prefix = showBothEnds && visits.count > 1 ? "抵达 · " : ""
-                    annotate(prefix + name, at: screen(end), above: true, in: &context,
-                             size: size, occupied: &occupied)
+                if !showOrigin || frame.station > 0 {
+                    let prefix = showOrigin && frame.station == visits.count - 1 ? "抵达 · " : ""
+                    annotate(prefix + visits[frame.station].placeName, at: screen(trace.stops[frame.station]),
+                             above: true, in: &context, size: size, occupied: &occupied)
                 }
-            }
-        }
-        .clipped().allowsHitTesting(false)
-        .accessibilityElement(children: .ignore)
-        .accessibilityIdentifier("journey.imprint")
-        .accessibilityLabel("路线图")
-        .accessibilityValue([visits.first.map { "起点 " + $0.placeName },
-            visits.count > 1 ? visits.last.map { "终点 " + $0.placeName } : nil, "\(visits.count) 站"]
-            .compactMap { $0 }.joined(separator: "，"))
-        .task(id: coordinates) {
-            let work = Task.detached(priority: .userInitiated) { JourneyTrace(coordinates: coordinates) }
-            let built = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
-            if !Task.isCancelled {
-                withAnimation(motion.reveal) { trace = built }
             }
         }
     }
@@ -235,7 +348,7 @@ struct JourneyCover: View {
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
             if !visits.isEmpty {
-                JourneyImprint(visits: visits, catalog: catalog, labeled: prominent)
+                JourneyImprint(visits: visits, catalog: catalog, labeled: prominent, style: .cover)
                     .frame(maxWidth: tall ? .infinity : (prominent ? 390 : 156))
                     .frame(height: prominent ? 151 : 72)
                     .clipShape(RoundedRectangle(cornerRadius: prominent ? 7 : 4))

@@ -41,17 +41,24 @@ struct PhoneMapScreen: View {
     var body: some View {
         GeometryReader { proxy in
             let index = journal.index
+            let route = index.mapRoute(state.routeID)
             let landscape = proxy.size.width > proxy.size.height * 1.24
             ZStack {
                 PhoneMapBridge(catalog: catalog, visited: index.visitedIDs,
-                               routes: state.routeID.flatMap { id in index.routes.first { $0.id == id } }.map { [$0] } ?? index.routes,
+                               routes: route.map { [$0] } ?? [],
                                selected: state.selected, paper: paper, reduced: reduce,
                                differentiated: differentiate || contrast == .increased,
                                active: state.tab == .map && phase == .active && state.sheet == nil,
                                fontScale: max(1, labelSize/12), obstacles: obstacles, annotation: localFrame("margin-note"),
                                strongInk: reduceTransparency || contrast == .increased, request: state.mapRequest,
                                onPlace: { place in withAnimation(transition) { state.selected = place } },
-                               onStory: { item in withAnimation(transition) { story = item } },
+                               onStory: { item in
+                                   guard route?.id == state.routeID else { return }
+                                   withAnimation(transition) {
+                                       if item == nil, route != nil { state.routeID = nil }
+                                       story = item
+                                   }
+                               },
                                onConsumed: { id in if state.mapRequest?.id == id { state.mapRequest = nil } },
                                onShare: offerShare)
                     .phoneMapFrame("canvas").ignoresSafeArea(.container, edges: .all)
@@ -108,12 +115,13 @@ struct PhoneMapScreen: View {
                     }
                 }
             }
-            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(location.enabled ? 340 : 300), .large])
+            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(location.enabled ? (location.backgroundEnabled ? 460 : 370) : 276), .large])
             .presentationDragIndicator(.visible)
         }
         .sheet(item: discoveryBinding) { place in
             if let region = catalog.regionsByID[place.regionID] {
-                PhoneLocationPrompt(place: place, region: region, library: library) { savedPlace in
+                PhoneLocationPrompt(place: place, region: region, library: library,
+                                    arrival: location.pendingArrival(for: place)) { savedPlace in
                     suggestedPlace = nil
                     state.showPlace(savedPlace)
                 } skip: {
@@ -131,12 +139,15 @@ struct PhoneMapScreen: View {
         }
         .onChange(of: library.visits) { _, _ in refreshJournal() }
         .onChange(of: library.journeys) { _, _ in refreshJournal() }
+        .onChange(of: state.routeID) { _, id in
+            if story?.routeID != id { story = nil }
+        }
     }
 
     private var discovery: GeoPlace? {
         guard state.tab == .map, phase == .active, state.sheet == nil, state.selected == nil,
               state.mapRequest == nil, story == nil, state.routeID == nil, share == nil, !preparingShare,
-              !locationSettings, !library.isWorking, library.errorMessage == nil,
+              !locationSettings, location.reviewing == nil, !library.isWorking, library.errorMessage == nil,
               case .found(let place) = location.status,
               location.shouldSuggest(place, visits: library.visits) else { return nil }
         return place
@@ -203,18 +214,14 @@ struct PhoneMapScreen: View {
                 Text("海图蓝").tag(false)
                 Text("纸本色").tag(true)
             }
-            if !index.routes.isEmpty {
-                Menu("回放旅行", systemImage: "play") {
-                    ForEach(index.routes) { route in
-                        Button(route.title) {
-                            if let id = UUID(uuidString: route.id), let journey = index.journeyByID[id] {
-                                state.replay(journey)
-                            }
-                        }
+            if !index.orderedJourneys.isEmpty {
+                Menu("旅行手记", systemImage: "book.closed") {
+                    ForEach(index.orderedJourneys) { journey in
+                        Button(journey.name) { state.openJourney(journey) }
                     }
                 }
                 if state.routeID != nil {
-                    Button("显示所有旅行") { state.routeID = nil; send(.stop) }
+                    Button("返回个人地图") { state.closeReplay() }
                 }
             }
         } label: {
@@ -225,7 +232,7 @@ struct PhoneMapScreen: View {
             }.padding(.horizontal, 13).frame(minHeight: 44).contentShape(Capsule())
         }
         .buttonStyle(.plain).chartGlass(paper: paper)
-        .accessibilityLabel("地图内容、底图与旅行回放")
+        .accessibilityLabel("地图内容、底图与旅行手记")
         .accessibilityIdentifier("phone.map.menu")
     }
 
@@ -240,12 +247,12 @@ struct PhoneMapScreen: View {
 
     @ViewBuilder private func marginNote(_ index: JournalIndex) -> some View {
         Group {
-            if let story {
+            if let story, story.routeID == state.routeID {
                 VStack(alignment: .leading, spacing: 1) {
                     inscription(story.arrived ? story.title + " · 已抵达" : story.title + " · \(story.leg + 1) / \(story.total)")
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
                         placeTitle(story.arrived ? story.to : story.from + " → " + story.to)
-                        Button { send(.stop) } label: {
+                        Button { state.closeReplay() } label: {
                             Image(systemName: story.arrived ? "xmark" : "stop.fill")
                                 .font(.subheadline.weight(.semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
                         }.accessibilityLabel(story.arrived ? "收起回放" : "停止回放")
@@ -393,7 +400,12 @@ private struct PhoneMapBridge: UIViewRepresentable {
     func updateUIView(_ view: PhoneMapCanvas, context: Context) {
         view.onPlace = onPlace
         view.onShare = { scope, image in DispatchQueue.main.async { onShare(scope, image) } }
-        view.onStory = { value in DispatchQueue.main.async { onStory(value) } }
+        view.onStory = { [weak view] value in
+            DispatchQueue.main.async {
+                guard let view, view.story == value else { return }
+                onStory(value)
+            }
+        }
         view.onConsumed = { id in DispatchQueue.main.async { onConsumed(id) } }
         view.update(catalog: catalog, visited: visited, routes: routes, selected: selected, paper: paper,
                     reduced: reduced, differentiated: differentiated, active: active, fontScale: fontScale,

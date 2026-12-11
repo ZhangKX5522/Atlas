@@ -11,7 +11,6 @@ struct PhoneVisitDetail: View {
     @ObservedObject var state: PhoneState
     @State private var deleting = false
     @State private var selectedPhoto: VisitPhoto?
-    @State private var failure: String?
 
     var body: some View {
         let current = library.visits.first { $0.id == visit.id }
@@ -40,7 +39,7 @@ struct PhoneVisitDetail: View {
                             }.fixedSize(horizontal: false, vertical: true)
                             Button { state.locate(current) } label: {
                                 Label("在地图查看", systemImage: "map").frame(minHeight: 30)
-                            }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+                            }.buttonStyle(AtlasAction())
                                 .accessibilityIdentifier("phone.visit.locate")
                             ForEach(library.journeys.filter { current.journeyIDs.contains($0.id) }) { journey in
                                 Divider()
@@ -96,16 +95,11 @@ struct PhoneVisitDetail: View {
                                 .accessibilityIdentifier("phone.visit.actions")
                         }
                     }
-                    .alert("删除「" + current.placeName + "」的这次到访？", isPresented: $deleting) {
-                        Button("取消", role: .cancel) {}
-                        Button("删除这次到访", role: .destructive) {
-                            do { try library.deleteVisit(current.id); state.sheet = nil }
-                            catch { failure = error.localizedDescription }
+                    .sheet(isPresented: $deleting) {
+                        AtlasDeleteConfirmation.visit(current) {
+                            try library.deleteVisit(current.id)
+                            state.sheet = nil
                         }
-                    } message: {
-                        Text(current.journeyIDs.count > 1
-                             ? "此记录将从全部 \(current.journeyIDs.count) 本手记中删除，仅由它引用的照片也会移除。"
-                             : "仅这条记录和只有它引用的照片会被删除。同一地点的其他到访会保留。")
                     }
                     .fullScreenCover(item: $selectedPhoto) { photo in
                         PhoneAlbum(photos: current.photos, initial: photo, library: library)
@@ -121,9 +115,6 @@ struct PhoneVisitDetail: View {
                     Button("完成") { state.sheet = nil }.accessibilityIdentifier("phone.visit.done")
                 }
             }
-            .alert("无法删除记录", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-                Button("好") { failure = nil }
-            } message: { Text(failure ?? "") }
         }
         .tint(PhoneInk.accent)
     }

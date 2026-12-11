@@ -36,15 +36,12 @@ struct PhoneSaveBar: View {
             Rectangle().fill(PhoneInk.line).frame(height: 1)
             Button(action: save) {
                 HStack {
-                    if busy { ProgressView().controlSize(.small).tint(PhoneInk.paper) }
+                    if busy { ProgressView().controlSize(.small) }
                     Text(busy ? "正在保存…" : title).font(.headline)
                 }
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .foregroundStyle(PhoneInk.paper)
-                .background(PhoneInk.accent, in: Capsule())
-                .opacity(ready || busy ? 1 : 0.5)
+                .frame(maxWidth: .infinity, minHeight: 40)
             }
-            .buttonStyle(.plain).disabled(!ready || busy).accessibilityIdentifier(id)
+            .buttonStyle(AtlasAction(prominent: true)).disabled(!ready || busy).accessibilityIdentifier(id)
             .padding(.horizontal, 20).padding(.vertical, 8)
         }.background(PhoneInk.paper)
     }

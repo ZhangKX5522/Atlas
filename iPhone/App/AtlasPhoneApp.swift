@@ -4,9 +4,10 @@ import SwiftUI
 
 @main
 struct AtlasPhoneApp: App {
-    @StateObject private var library: TravelLibrary
+    @UIApplicationDelegateAdaptor(PhoneAppDelegate.self) private var appDelegate
+    @StateObject private var library = PhoneServices.shared.library
     @StateObject private var state = PhoneState()
-    @State private var catalog: GeoCatalog?
+    @State private var location: PhoneLocation?
     @State private var mapError: String?
     @State private var reload = 0
     @AppStorage("atlas.appearance") private var appearance = "system"
@@ -17,23 +18,12 @@ struct AtlasPhoneApp: App {
         return appearance == "dark" ? .dark : appearance == "light" ? .light : nil
     }
 
-    init() {
-        var directory: URL?
-        #if DEBUG
-        let args = ProcessInfo.processInfo.arguments
-        if let flag = args.firstIndex(of: "--atlas-ui-testing"), flag + 1 < args.count,
-           let id = UUID(uuidString: args[flag + 1]) {
-            directory = FileManager.default.temporaryDirectory.appendingPathComponent("Atlas-test-" + id.uuidString)
-        }
-        #endif
-        _library = StateObject(wrappedValue: TravelLibrary(directory: directory))
-    }
-
     var body: some Scene {
         WindowGroup {
             Group {
-                if let catalog {
-                    PhoneTabs(catalog: catalog, library: library, state: state)
+                if let location {
+                    let catalog = location.catalog
+                    PhoneTabs(catalog: catalog, library: library, state: state, location: location)
                         .sheet(item: $state.sheet) { sheet in
                             switch sheet.content {
                             case .search:
@@ -67,9 +57,9 @@ struct AtlasPhoneApp: App {
             .tint(PhoneInk.accent)
             .preferredColorScheme(windowAppearance)
             .task(id: reload) {
-                guard catalog == nil else { return }
+                guard location == nil else { return }
                 mapError = nil
-                do { catalog = try await Task.detached(priority: .userInitiated) { try GeoCatalog.load() }.value }
+                do { location = try await PhoneServices.shared.service() }
                 catch { mapError = error.localizedDescription }
             }
             .alert("资料库需要处理", isPresented: Binding(get: { library.errorMessage != nil }, set: { if !$0 { library.errorMessage = nil } })) {
@@ -84,31 +74,10 @@ private struct PhoneTabs: View {
     let catalog: GeoCatalog
     @ObservedObject var library: TravelLibrary
     @ObservedObject var state: PhoneState
-    @StateObject private var location: PhoneLocation
+    @ObservedObject var location: PhoneLocation
     @Environment(\.scenePhase) private var phase
 
     @AppStorage("atlas.map.paper") private var paper = false
-
-    init(catalog: GeoCatalog, library: TravelLibrary, state: PhoneState) {
-        self.catalog = catalog
-        self.library = library
-        self.state = state
-        _location = StateObject(wrappedValue: Self.locationService(catalog))
-    }
-
-    private static func locationService(_ catalog: GeoCatalog) -> PhoneLocation {
-        #if DEBUG
-        let process = ProcessInfo.processInfo
-        let underTest = process.arguments.contains("--atlas-ui-testing")
-            || process.environment["XCTestConfigurationFilePath"] != nil
-            || NSClassFromString("XCTestCase") != nil
-        if underTest, let defaults = UserDefaults(suiteName: "atlas.location.testing") {
-            defaults.removePersistentDomain(forName: "atlas.location.testing")
-            return PhoneLocation(catalog: catalog, defaults: defaults, makeManager: { nil })
-        }
-        #endif
-        return PhoneLocation(catalog: catalog)
-    }
 
     var body: some View {
         TabView(selection: $state.tab) {
@@ -123,7 +92,28 @@ private struct PhoneTabs: View {
             PhoneLibraryScreen(library: library, state: state)
                 .tabItem { Label("资料库", systemImage: "archivebox") }.tag(PhoneState.Tab.library)
         }
+        .sheet(item: Binding(get: {
+            // Keep any unsaved editor in place until the user finishes with it.
+            state.sheet == nil ? location.reviewing : nil
+        }, set: { value in
+            if value == nil && state.sheet == nil { location.dismissReview() }
+        })) { arrival in
+            if let region = catalog.regionsByID[arrival.regionID] {
+                PhoneLocationPrompt(place: catalog.place(for: region), region: region, library: library, arrival: arrival) { place in
+                    location.reviewing = nil
+                    state.showPlace(place)
+                } skip: {
+                    location.skip(catalog.place(for: region))
+                    location.reviewing = nil
+                }
+                .environmentObject(location)
+            }
+        }
         .environmentObject(location)
+        .onChange(of: library.visits) { _, _ in location.removeRecordedReminders() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.backgroundRefreshStatusDidChangeNotification)) { _ in
+            Task { await location.restoreBackground() }
+        }
         .onChange(of: phase, initial: true) { _, phase in location.setActive(phase == .active) }
     }
 }

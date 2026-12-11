@@ -46,6 +46,14 @@ Atlas 的世界版图包含 258 个 Natural Earth 国家和地区绘图单元。
 
 本机 Apple Silicon Release 探针上，一轮 30,000 个均匀全球坐标的命中查询耗时约 60 毫秒，包含大陆城市和海洋返回空值。此数值记录单次本机 CPU 查询，不是界面帧率。627 个区域锚点全部可以反查到各自详细多边形。
 
+## 地点索引的区域轮廓
+
+macOS 和 iPhone 的地点列表与详情共用 `RegionImprint`。每个图标单独取景，沿用精细多边形的外环与内孔，主体附近的岛屿统一投影。散布很远的离岛以主体附近的岛群为图标取景范围。香港保留 4 个部件、361 个外环顶点，澳门保留 2 个部件、55 个外环顶点。世界总览使用的简化层适用于整幅地图，放大作为独立图标时曾有 66 个地区退化成单一三角形。[双端共用组件的修复前后实绘对照](Verification/1.6/Region-Imprints.png)
+
+另有 5 个地区在精细层中仅存一个三角形。巴霍努埃沃浅滩（BJN）、黄岩岛（SCR）和梵蒂冈（VAT）用同一版 Natural Earth Admin 0 的未简化外环绘制图标。构建脚本将这些经纬度量化到十万分之一度，存入 765 字节的 `AtlasImprintRings.json`。该资源仅供图标加载。珊瑚海群岛（CSI）和塞拉尼拉浅滩（SER）在原始供应数据中也只有三个顶点，图标统一使用单色地球符号。
+
+逐个检查全部 627 个地区时，625 个使用地理轮廓，2 个显示地球符号。区域判定、统计、底图和地图导出继续使用原地理索引。可运行 `swift test --filter RegionImprintTests` 复核港澳主体与全部图标。
+
 ## 重建
 
 正常编译和运行直接使用仓库内资源。仅重制地图时需要 Python、Shapely、pyshp 及 curl，两项 Python 包都只用于构建时的几何转换，安装后的应用没有 Python 依赖。脚本核对上游发行文件 SHA-256，CTAmap 源文件另核对过 Zenodo 发布元数据的 MD5（2c935849e66db951eeb7cc368cbb563c）。
@@ -58,4 +66,4 @@ python3 -m venv /tmp/atlas-geography-tools
 /tmp/atlas-geography-tools/bin/python Tools/Geography/build_catalog.py --cache /tmp/atlas-map-sources
 ```
 
-Xcode 的 AtlasTests 包含 6 项地理回归测试，覆盖全部锚点、直辖市、自治州、省直管单元、澳门半岛、跨换日线岛屿、海外领地、微型国家、重名地点和损坏文件。复现时可限定为 `-only-testing:AtlasTests/GeographyTests`。
+Xcode 的 AtlasTests 包含 7 项地理回归测试，覆盖全图取景、全部锚点、直辖市、自治州、省直管单元、澳门半岛、跨换日线岛屿、海外领地、微型国家、重名地点和损坏文件。复现时可限定为 `-only-testing:AtlasTests/GeographyTests`。

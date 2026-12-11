@@ -11,15 +11,29 @@ struct RegionImprint: View {
         return cache
     }()
 
+    // The atlas's fine map layer can still over-simplify very small features.
+    // Keep their original publisher rings separate from geographic hit testing.
+    private static let originalRings: [String: [GeoPoint]] = {
+        guard let url = try? AtlasResources.geographyURL("AtlasImprintRings", "json"),
+              let data = try? Data(contentsOf: url),
+              let rings = try? JSONDecoder().decode([String: [GeoPoint]].self, from: data) else {
+            return [:]
+        }
+        return rings
+    }()
+
     var body: some View {
-        let path = imprint
-        Canvas { context, size in
-            guard let path, size.width > 0, size.height > 0 else { return }
-            let side = min(size.width, size.height) * 0.92
-            context.translateBy(x: (size.width - side) / 2, y: (size.height - side) / 2)
-            context.scaleBy(x: side, y: side)
-            let outline = Path(path)
-            context.fill(outline, with: .foreground, style: FillStyle(eoFill: true))
+        Group {
+            if let path = imprint {
+                Canvas { context, size in
+                    let side = min(size.width, size.height) * 0.92
+                    context.translateBy(x: (size.width - side) / 2, y: (size.height - side) / 2)
+                    context.scaleBy(x: side, y: side)
+                    context.fill(Path(path), with: .foreground, style: FillStyle(eoFill: true))
+                }
+            } else {
+                Image(systemName: "globe").resizable().scaledToFit().padding(6)
+            }
         }.accessibilityHidden(true).allowsHitTesting(false)
     }
 
@@ -35,7 +49,12 @@ struct RegionImprint: View {
     /// A distant overseas territory should not shrink the mainland to a dot in a 48-point imprint.
     static func normalizedOutline(for region: GeoRegion) -> CGPath? {
         let anchor = AtlasProjection.project(region.center)
-        let polygons = region.coarsePolygons.isEmpty ? region.polygons : region.coarsePolygons
+        var polygons = region.polygons.isEmpty ? region.coarsePolygons : region.polygons
+        if polygons.count == 1, let exterior = polygons.first?.rings.first, exterior.count <= 4 {
+            guard let ring = originalRings[region.id], ring.first == ring.last,
+                  Set(ring).count > 3, ring.allSatisfy(\.isGeographic) else { return nil }
+            polygons = [GeoPolygon(rings: [ring])]
+        }
         let pieces: [CGPath] = polygons.compactMap { polygon in
             guard let exterior = polygon.rings.first, let first = exterior.first else { return nil }
             let start = AtlasProjection.nearestLongitude(first.longitude, to: anchor.x)
@@ -65,7 +84,7 @@ struct RegionImprint: View {
         let margin = max(0.05, max(bounds.width, bounds.height) * 0.60)
         let vicinity = bounds.insetBy(dx: -margin, dy: -margin)
         let outline = CGMutablePath()
-        for piece in pieces where region.kind == .prefecture || piece.boundingBoxOfPath.intersects(vicinity) {
+        for piece in pieces where piece.boundingBoxOfPath.intersects(vicinity) {
             outline.addPath(piece)
         }
         let extent = outline.boundingBoxOfPath

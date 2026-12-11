@@ -42,8 +42,7 @@ struct PhoneJournalEmpty: View {
             Text(title).font(.system(.title2, design: .serif, weight: .semibold)).accessibilityAddTraits(.isHeader)
             Text(detail).font(.body).foregroundStyle(PhoneInk.muted).fixedSize(horizontal: false, vertical: true)
             if let action, let perform {
-                Button(action, action: perform).buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule).controlSize(.large).padding(.top, 3)
+                Button(action, action: perform).buttonStyle(AtlasAction(prominent: true)).padding(.top, 3)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 24)
@@ -99,11 +98,13 @@ struct PhoneJourneyMap: View {
     let visits: [Visit]
     let catalog: GeoCatalog
     var detailed = false
+    var style: JourneyTrace.Style = .cover
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("atlas.reduceMotion") private var disableMotion = false
 
     var body: some View {
-        JourneyImprint(visits: visits, catalog: catalog, labeled: detailed, showBothEnds: detailed)
+        JourneyImprint(visits: visits, catalog: catalog, labeled: detailed,
+                       showBothEnds: detailed, style: style)
             .environment(\.atlasMotion, .init(reduced: reduceMotion || disableMotion))
     }
 }

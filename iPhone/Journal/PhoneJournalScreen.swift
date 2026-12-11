@@ -103,7 +103,7 @@ struct PhoneJournalScreen: View {
                     Text(String(year)).font(.system(.title, design: .serif)).monospacedDigit()
                         .padding(.top, 12).accessibilityAddTraits(.isHeader)
                     ForEach(groups[year] ?? []) { v in
-                        PhoneVisitRow(visit: v, subtitle: [v.countryName, index.journeySummary(for: v)]
+                        PhoneVisitRow(visit: v, subtitle: [v.countryName == v.placeName ? nil : v.countryName, index.journeySummary(for: v)]
                             .compactMap { $0 }.joined(separator: " · ")) { state.showVisit(v) }
                     }
                 }
@@ -178,7 +178,6 @@ private struct PhoneJourneyDetail: View {
     @ObservedObject var state: PhoneState
     @State private var deleting = false
     @State private var organizing = false
-    @State private var error: String?
 
     var body: some View {
         PhoneIndexReader(catalog: catalog, library: library) { index in
@@ -187,7 +186,8 @@ private struct PhoneJourneyDetail: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         if !visits.isEmpty {
-                            PhoneJourneyMap(visits: visits, catalog: catalog, detailed: true)
+                            PhoneJourneyMap(visits: visits, catalog: catalog, detailed: true, style: .detail)
+                                .id(id)
                                 .frame(maxWidth: .infinity).frame(height: 195)
                         }
                         VStack(alignment: .leading, spacing: 10) {
@@ -201,7 +201,7 @@ private struct PhoneJourneyDetail: View {
                             }
                             if visits.count > 1 {
                                 Button { state.replay(journey) } label: { Label("回放路线", systemImage: "play.fill") }
-                                    .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
+                                    .buttonStyle(AtlasAction())
                                     .accessibilityIdentifier("phone.journey.replay")
                             }
                         }.padding(20)
@@ -220,9 +220,16 @@ private struct PhoneJourneyDetail: View {
                                 }
                                 Divider()
                                 ForEach(Array(visits.enumerated()), id: \.element.id) { position, visit in
-                                    PhoneVisitRow(visit: visit, subtitle: visit.countryName, station: position + 1) { state.showVisit(visit) }
+                                    PhoneVisitRow(visit: visit, subtitle: visit.countryName == visit.placeName ? "" : visit.countryName, station: position + 1) { state.showVisit(visit) }
                                 }
                             }
+                            Button(role: .destructive) { deleting = true } label: {
+                                Label("删除旅行…", systemImage: "trash")
+                            }
+                            .buttonStyle(AtlasAction()).accessibilityIdentifier("journey.delete")
+                            .accessibilityHint("删除这本手记，保留到访记录与照片")
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .padding(.vertical, 18)
                         }.padding(.horizontal, 20).padding(.bottom, 15)
                     }
                 }
@@ -243,18 +250,15 @@ private struct PhoneJourneyDetail: View {
                             Button { state.editJourney(journey) } label: { Label("编辑旅行", systemImage: "pencil") }
                             Button(role: .destructive) { deleting = true } label: { Label("删除旅行", systemImage: "trash") }
                         } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("旅行操作")
+                            .accessibilityIdentifier("journey.actions")
                     }
                 }
-                .alert("删除「" + journey.name + "」？", isPresented: $deleting) {
-                    Button("取消", role: .cancel) {}
-                    Button("删除旅行", role: .destructive) {
-                        do { try library.deleteJourney(id); state.openJourneyID = nil }
-                        catch { self.error = error.localizedDescription }
+                .sheet(isPresented: $deleting) {
+                    AtlasDeleteConfirmation.journey(journey) {
+                        try library.deleteJourney(id)
+                        state.openJourneyID = nil
                     }
-                } message: { Text("这段旅行将被移除。沿途的到访记录和照片仍可在时间线中查看。") }
-                .alert("无法删除旅行", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-                    Button("好") { error = nil }
-                } message: { Text(error ?? "") }
+                }
             } else {
                 ContentUnavailableView("找不到这段旅行", systemImage: "book.closed", description: Text("旅行可能已被删除。"))
             }

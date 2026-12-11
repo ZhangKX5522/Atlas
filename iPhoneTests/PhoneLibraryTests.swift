@@ -4,6 +4,33 @@ import UIKit
 
 final class PhoneLibraryTests: XCTestCase {
     @MainActor
+    func testOnlyExplicitJournalReplayCanLeaveARouteOnThePhoneMap() {
+        let trip = Journey(name: "春天")
+        let state = PhoneState()
+        XCTAssertNil(state.routeID)
+        state.openJourney(trip)
+        XCTAssertEqual(state.tab, .journal)
+        XCTAssertEqual(state.openJourneyID, trip.id)
+        XCTAssertNil(state.routeID)
+        state.replay(trip)
+        XCTAssertEqual(state.tab, .map)
+        XCTAssertEqual(state.routeID, trip.id.uuidString)
+        XCTAssertEqual(state.mapRequest?.action, .playRoute(trip.id.uuidString))
+        state.closeReplay()
+        XCTAssertNil(state.routeID)
+        XCTAssertEqual(state.mapRequest?.action, .stop)
+        state.replay(trip)
+        state.tab = .places
+        state.tab = .map
+        XCTAssertNil(state.routeID)
+        XCTAssertNil(state.mapRequest)
+        state.replay(trip)
+        state.locate(Visit(placeName: "东京", regionID: "JPN"))
+        XCTAssertNil(state.routeID)
+        XCTAssertEqual(state.selected?.name, "东京")
+    }
+
+    @MainActor
     func testTravelArchivePreservesOriginalPhotosAndCityHistory() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

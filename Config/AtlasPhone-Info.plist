@@ -4,6 +4,8 @@
 <dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Atlas 在使用期间通过本机地图识别你所在的新地区，询问是否记录到访。确认后只保存地区代表点，不保存定位坐标。</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>开启后台到访提醒后，即使没有打开 Atlas，系统也可在你停留时唤醒应用。Atlas 在本机识别新地区并通知你，确认后只保存地区代表点。</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

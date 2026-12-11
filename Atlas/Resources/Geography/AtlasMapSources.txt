@@ -10,6 +10,10 @@ https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-coun
 https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/
 Default Natural Earth cartographic boundaries and territory groupings are used.
 https://www.naturalearthdata.com/about/disputed-boundaries-policy/
+AtlasImprintRings.json preserves the original exterior rings of BJN, SCR and VAT
+from the same public-domain Natural Earth Admin 0 dataset, rounded to 0.00001 degrees
+for the place index. CSI and SER use a globe symbol because their source rings
+contain only three vertices.
 
 MAINLAND CHINA
 Cheng, R., Xiao, C., Wang, Y. & Hu, Y. (2026).

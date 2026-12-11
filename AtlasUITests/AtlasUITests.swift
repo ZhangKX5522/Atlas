@@ -21,7 +21,7 @@ final class AtlasUITests: XCTestCase {
     private func result(_ prefix: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix)).firstMatch
     }
-    private func addStop(_ query: String, resultPrefix: String) {
+    private func addStop(_ query: String, resultPrefix: String, title: String? = nil) {
         app.buttons["record.new"].click()
         let input = app.textFields["visit.search"]
         XCTAssertTrue(input.waitForExistence(timeout: 8))
@@ -30,11 +30,50 @@ final class AtlasUITests: XCTestCase {
         let option = result(resultPrefix)
         XCTAssertTrue(option.waitForExistence(timeout: 8))
         option.click()
+        if let title {
+            let field = app.textFields["visit.name"]
+            XCTAssertTrue(field.waitForExistence(timeout: 4))
+            field.click()
+            field.typeKey("a", modifierFlags: .command)
+            field.typeText(title)
+        }
         let save = app.buttons["visit.save"]
         XCTAssertTrue(save.isEnabled)
         save.click()
         XCTAssertTrue(input.waitForNonExistence(timeout: 5))
     }
+    func testVisitDeletionRequiresConfirmationAndKeepsOtherVisit() {
+        launchLibrary()
+        addStop("Paris", resultPrefix: "visit.place.", title: "Paris one")
+        addStop("Paris", resultPrefix: "visit.place.", title: "Paris two")
+        app.buttons["nav.2"].click()
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'visit.row.'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 6))
+        XCTAssertEqual(rows.count, 2)
+        let first = rows.matching(NSPredicate(format: "label CONTAINS 'Paris one'")).firstMatch
+        let second = rows.matching(NSPredicate(format: "label CONTAINS 'Paris two'")).firstMatch
+        XCTAssertTrue(first.exists)
+        second.click()
+        let remove = app.buttons["visit.delete"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 4))
+        remove.click()
+        let cancel = app.buttons["visit.delete.cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 4))
+        cancel.click()
+        XCTAssertTrue(remove.waitForExistence(timeout: 4))
+        remove.click()
+        let confirm = app.buttons["visit.delete.confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 4))
+        confirm.click()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        app.buttons["nav.2"].click()
+        XCTAssertTrue(first.waitForExistence(timeout: 6))
+        XCTAssertFalse(second.exists)
+        XCTAssertEqual(rows.count, 1)
+    }
+
     func testJourneyFromBlankLibraryThroughPlaybackAndRelaunch() throws {
         launchLibrary()
         let nav = app.buttons["nav.1"]
@@ -114,6 +153,18 @@ final class AtlasUITests: XCTestCase {
         rows.firstMatch.click()
         app.buttons["journey.import.apply"].click()
         XCTAssertTrue(app.buttons["journey.play"].waitForNonExistence(timeout: 7))
+        let remove = app.buttons["journey.delete"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        remove.click()
+        let confirm = app.buttons["journey.delete.confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        evidence("Delete-journey-review")
+        app.buttons["journey.delete.cancel"].click()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 4))
+        remove.click()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.click()
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 6))
         app.buttons["nav.2"].click()
         let timeline = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'visit.row.'"))
         XCTAssertTrue(timeline.firstMatch.waitForExistence(timeout: 5))

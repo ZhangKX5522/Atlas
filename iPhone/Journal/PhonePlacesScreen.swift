@@ -113,7 +113,7 @@ private struct PhonePlaceDetail: View {
                                 else if let region = catalog.regionsByID[place.regionID] { state.showPlace(catalog.place(for: region)) }
                                 else { state.locate(recent) }
                             } label: { Label("在地图查看", systemImage: "map") }
-                            .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large).padding(.vertical, 16)
+                            .buttonStyle(AtlasAction()).padding(.vertical, 16)
                         }
                         Divider()
                         ForEach(place.visits) { visit in

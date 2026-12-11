@@ -15,19 +15,24 @@ struct WorldMapPage: View {
     @State private var story: MapRouteStory?
     @State private var obstacles: [String: CGRect] = [:]
     private var lettering: Color { Color(nsColor: MapInks(paper: paper).text) }
-    private var route: AtlasRoute? { index.routes.first { $0.id == state.routeID } }
+    private var route: AtlasRoute? { index.mapRoute(state.routeID) }
 
     var body: some View {
         GeometryReader { bounds in
             ZStack {
                 AtlasMapView(catalog: catalog, visitedIDs: index.visitedIDs,
-                             routes: route.map { [$0] } ?? index.routes,
+                             routes: route.map { [$0] } ?? [],
                              selection: Binding(get: { state.selectedRegion }, set: { region in
                                  state.selectedPlace = nil
                                  state.selectedRegion = region
                              }), request: state.mapRequest, reduceMotion: motion.reduced, isActive: isActive,
                              labelObstacles: Array(obstacles.values), noteFrame: obstacles["place-slip"],
-                             onStory: { story = $0 })
+                             onStory: { next in
+                                 if next == nil, let previous = story, previous.routeID == state.routeID {
+                                     state.routeID = nil
+                                 }
+                                 story = next
+                             })
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
                         chartMenu.atlasMapObstacle("chart-menu")
@@ -62,7 +67,7 @@ struct WorldMapPage: View {
         let selected = state.selectedRegion.flatMap { catalog.regionsByID[$0] }
         let latest = index.timeline.first
         return VStack(alignment: .leading, spacing: 4) {
-            if let story {
+            if let story, story.routeID == route?.id {
                 playbackNote(story)
                     .transition(motion.transition)
             } else if let selected {
@@ -132,7 +137,7 @@ struct WorldMapPage: View {
                 placeTitle(story.arrived ? story.to : story.from + " → " + story.to)
                     .accessibilityAddTraits(.isHeader)
                 if story.arrived {
-                    dismissNote("收起回放") { state.mapRequest = AtlasMapRequest(action: .stop) }
+                    dismissNote("收起回放") { state.closeReplay() }
                         .accessibilityIdentifier("map.replay.close")
                 }
             }
@@ -142,8 +147,7 @@ struct WorldMapPage: View {
     private func routeNote(_ route: AtlasRoute, journeyID: UUID) -> some View {
         let stops = index.visitsByJourney[journeyID] ?? []
         return Button {
-            state.navigate(.journeys)
-            state.openJourney = journeyID
+            state.showJourney(journeyID)
         } label: {
             VStack(alignment: .leading, spacing: 5) {
                 inscription("旅行路线 · \(stops.count) 站")
@@ -243,22 +247,29 @@ struct WorldMapPage: View {
         }.buttonStyle(.plain)
             .foregroundStyle(.primary)
             .atlasGlass(radius: 18, tint: MapInks(paper: paper).glassTint, interactive: true)
-            .help("选择地图内容或导出图片").accessibilityIdentifier("map.menu")
+            .help("打开旅行手记或导出图片").accessibilityIdentifier("map.menu")
             .popover(isPresented: $toolsOpen, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("地图内容").font(.headline).padding(.horizontal, 9).padding(.vertical, 6)
-                    menuRow("所有足迹", symbol: "globe", selected: route == nil) { choose(nil) }
-                    if !index.routes.isEmpty {
+                    if route != nil {
+                        menuRow("返回个人地图", symbol: "globe") {
+                            toolsOpen = false
+                            state.closeReplay()
+                        }
+                    }
+                    if !index.orderedJourneys.isEmpty {
+                        Text("旅行手记").font(.headline).padding(.horizontal, 9).padding(.vertical, 6)
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 2) {
-                                ForEach(index.routes) { item in
-                                    menuRow(item.title, symbol: "point.topleft.down.to.point.bottomright.curvepath",
-                                            selected: route?.id == item.id) { choose(item) }
+                                ForEach(index.orderedJourneys) { item in
+                                    menuRow(item.name, symbol: "book.closed", selected: route?.id == item.id.uuidString) {
+                                        toolsOpen = false
+                                        state.showJourney(item.id)
+                                    }
                                 }
                             }
-                        }.frame(height: min(185, CGFloat(index.routes.count) * 35))
+                        }.frame(height: min(185, CGFloat(index.orderedJourneys.count) * 35))
+                        Divider().padding(.vertical, 3)
                     }
-                    Divider().padding(.vertical, 3)
                     Text("导出图片").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         .padding(.horizontal, 9).padding(.vertical, 3)
                     ForEach(AtlasExportScope.allCases, id: \.self) { scope in
@@ -274,12 +285,6 @@ struct WorldMapPage: View {
                     }
                 }.padding(10).frame(width: 242)
             }
-    }
-
-    private func choose(_ route: AtlasRoute?) {
-        toolsOpen = false
-        state.routeID = route?.id
-        state.mapRequest = AtlasMapRequest(action: .stop)
     }
 
     private func menuRow(_ label: String, symbol: String, selected: Bool = false,

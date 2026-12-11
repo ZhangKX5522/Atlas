@@ -257,16 +257,25 @@ def encode_assets(cache, stage):
     china = sorted(prefectures.values(), key=lambda r: r["id"])
     regions = world + china
     counts = collections.Counter()
+    imprint_rings = {}
     with (stage / "AtlasBoundaries.atlasgeo").open("wb") as output:
         output.write(b"ATLASG01" + struct.pack("<I", len(regions)))
         for group, detail, coarse in [(world, .0025, .14), (china, .004, .055)]:
             fine_geometries = simplify(group, detail)
             coarse_geometries = simplify(group, coarse)
             for region, fine, small in zip(group, fine_geometries, coarse_geometries):
+                # An entire microstate may become a triangle even at the map's detailed
+                # tolerance. Keep the original ring for its independently scaled imprint.
+                parts = polygon_parts(fine)
+                if len(parts) == 1 and len(parts[0].exterior.coords) == 4:
+                    original = polygon_parts(region["geometry"])
+                    if len(original) == 1 and not original[0].interiors and len(original[0].exterior.coords) > 4:
+                        imprint_rings[region["id"]] = [geo_point(Point(p)) for p in original[0].exterior.coords]
                 identifier = region["id"].encode("ascii")
                 output.write(bytes([len(identifier)]) + identifier)
                 counts["detailPoints"] += encode_geometry(output, fine, False)
                 counts["overviewPoints"] += encode_geometry(output, small, True)
+    (stage / "AtlasImprintRings.json").write_text(json.dumps(imprint_rings, separators=(",", ":")), encoding="utf-8")
     for record in [*regions, *cities]:
         # Normalize once during atlas production instead of transforming thousands of names at launch.
         full_names = [record["name"], record["englishName"], record["id"], *record.pop("aliases")]

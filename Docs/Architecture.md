@@ -14,6 +14,16 @@ Atlas 采用 SwiftUI，两份 Xcode 工程分别面向 macOS 14 和 iOS 17 及�
 | Statistics | 年度累计足迹、旅行次数、分洲和回访统计 |
 | AtlasTests / AtlasUITests | 真实地理、几何、持久化与迁移、窗口渲染、原生控件及跨进程界面流程 |
 
+## iPhone 到访提醒
+
+`PhoneServices` 让前台页面、系统到访唤醒和通知操作共用同一个资料库及地理目录。应用启动时由 `PhoneAppDelegate` 注册通知类别和操作。只有前台发现与后台提醒两项偏好均开启时，启动流程才尝试恢复到访监听。前台标准定位在场景失活时停止，后台只订阅 Core Location 的到访事件。项目没有配置持续后台定位、定时唤醒或远程推送。
+
+`PhoneLocation` 负责定位授权、通知授权、后台刷新状态和开关变化。系统可能跨进程保留到访订阅，因此冷启动后撤销权限或关闭开关也会明确停止订阅。应用恢复和普通通知点击不会主动申请新的定位权限。
+
+有效的到访事件按离线边界匹配地区。已记录、近期跳过、已有提醒、早于开启时间、到达时间未知或已过去 12 小时以上的事件不会另发提醒。待处理提醒在本机偏好中以随机标识关联地区编号、到访日与发出时间，24 小时后失效，下次复查清除。通知操作重新校验标识、开关和资料库。确认保存沿用正常到访的校验及原子事务，用户点击通知正文时保留当前编辑页面，结束编辑后再打开核对页。确认、跳过和关闭后台提醒都会清理对应通知。
+
+[Apple 到访服务](https://developer.apple.com/documentation/corelocation/cllocationmanager/startmonitoringvisits()) · [通知操作处理](https://developer.apple.com/documentation/usernotifications/handling-notifications-and-notification-related-actions)
+
 ## 保存模型
 
 `Journey` 用 UUID 标识一次旅行。每项 `Visit` 用 `journeyID` 和可选的 `additionalJourneyIDs` 表达多本手记对同一到访的收录。每项到访单独保存 UUID、地名、国家与地区的稳定 ID、城市名、经纬度、公历到访日和可选离开日、手记、标签、所属旅行、照片及时间戳。照片按原始字节的 SHA-256 索引，同一原件可以由多条记录引用。详情有对应的事务与删除规则。[存储说明](Storage.md)
