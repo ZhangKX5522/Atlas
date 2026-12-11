@@ -1,0 +1,89 @@
+2026-12-08 · macOS 27.2.1 · Apple Silicon · Xcode 27.2 / Swift 6.4.2
+Command: swift test
+
+Test Suite 'All tests' started at 2026-12-08 01:46:01.129.
+Test Suite 'AtlasTests.xctest' started at 2026-12-08 01:46:01.130.
+Test Suite 'EditorInteractionTests' started at 2026-12-08 01:46:01.130.
+Test Case '-[AtlasTests.EditorInteractionTests testNativeControlsCreateJourneySearchSelectSaveEditAndRelaunch]' started.
+Test Case '-[AtlasTests.EditorInteractionTests testNativeControlsCreateJourneySearchSelectSaveEditAndRelaunch]' passed (3.728 seconds).
+Test Case '-[AtlasTests.EditorInteractionTests testVisitDeletionRequiresConfirmationAndKeepsOtherVisit]' started.
+Test Case '-[AtlasTests.EditorInteractionTests testVisitDeletionRequiresConfirmationAndKeepsOtherVisit]' passed (0.685 seconds).
+Test Suite 'EditorInteractionTests' passed at 2026-12-08 01:46:05.544.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 4.414 (4.414) seconds
+Test Suite 'GeographyTests' started at 2026-12-08 01:46:05.544.
+Test Case '-[AtlasTests.GeographyTests testContinentsIslandsEnclavesAndOcean]' started.
+Test Case '-[AtlasTests.GeographyTests testContinentsIslandsEnclavesAndOcean]' passed (0.256 seconds).
+Test Case '-[AtlasTests.GeographyTests testPolygonHoleExcludedAndNearbyLandSelectable]' started.
+Test Case '-[AtlasTests.GeographyTests testPolygonHoleExcludedAndNearbyLandSelectable]' passed (0.000 seconds).
+Test Case '-[AtlasTests.GeographyTests testPrefecturesAndSpecialAdministration]' started.
+Test Case '-[AtlasTests.GeographyTests testPrefecturesAndSpecialAdministration]' passed (0.232 seconds).
+Test Case '-[AtlasTests.GeographyTests testPublishedCoverageAndEveryRegionAnchor]' started.
+Test Case '-[AtlasTests.GeographyTests testPublishedCoverageAndEveryRegionAnchor]' passed (0.312 seconds).
+Test Case '-[AtlasTests.GeographyTests testRejectsMissingUnknownAndTruncatedMapData]' started.
+Test Case '-[AtlasTests.GeographyTests testRejectsMissingUnknownAndTruncatedMapData]' passed (0.187 seconds).
+Test Case '-[AtlasTests.GeographyTests testSearchKeepsHomonymsAndTheirCountryAndSubdivision]' started.
+Test Case '-[AtlasTests.GeographyTests testSearchKeepsHomonymsAndTheirCountryAndSubdivision]' passed (0.595 seconds).
+Test Suite 'GeographyTests' passed at 2026-12-08 01:46:07.126.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 1.582 (1.583) seconds
+Test Suite 'JournalIndexTests' started at 2026-12-08 01:46:07.126.
+Test Case '-[AtlasTests.JournalIndexTests testHomonymousCitiesAreDisambiguated]' started.
+Test Case '-[AtlasTests.JournalIndexTests testHomonymousCitiesAreDisambiguated]' passed (0.000 seconds).
+Test Case '-[AtlasTests.JournalIndexTests testIndexOnLargeLibrary]' started.
+Test Case '-[AtlasTests.JournalIndexTests testIndexOnLargeLibrary]' passed (0.039 seconds).
+Test Case '-[AtlasTests.JournalIndexTests testPortableGeoJSONKeepsCoordinatesAndCivilDates]' started.
+Test Case '-[AtlasTests.JournalIndexTests testPortableGeoJSONKeepsCoordinatesAndCivilDates]' passed (0.001 seconds).
+Test Case '-[AtlasTests.JournalIndexTests testRepeatedVisitsKeepTerritoryUntilLastRecordAndPlaybackOrderIsStable]' started.
+Test Case '-[AtlasTests.JournalIndexTests testRepeatedVisitsKeepTerritoryUntilLastRecordAndPlaybackOrderIsStable]' passed (0.311 seconds).
+Test Case '-[AtlasTests.JournalIndexTests testSeparateVisitCoordinatesAndLegacyDocumentShareCatalogCity]' started.
+Test Case '-[AtlasTests.JournalIndexTests testSeparateVisitCoordinatesAndLegacyDocumentShareCatalogCity]' passed (0.256 seconds).
+Test Case '-[AtlasTests.JournalIndexTests testTimestampAndTravelDayAtShanghaiMidnight]' started.
+Test Case '-[AtlasTests.JournalIndexTests testTimestampAndTravelDayAtShanghaiMidnight]' passed (0.001 seconds).
+Test Suite 'JournalIndexTests' passed at 2026-12-08 01:46:07.735.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.608 (0.609) seconds
+Test Suite 'LibraryTests' started at 2026-12-08 01:46:07.735.
+Test Case '-[AtlasTests.LibraryTests testConfirmedCityIDPersistsAcrossRefinedCoordinatesAndOlderArchivesDecode]' started.
+Test Case '-[AtlasTests.LibraryTests testConfirmedCityIDPersistsAcrossRefinedCoordinatesAndOlderArchivesDecode]' passed (0.035 seconds).
+Test Case '-[AtlasTests.LibraryTests testDamagedArchiveRollsBackAndUnreadableLibraryCanRecover]' started.
+Test Case '-[AtlasTests.LibraryTests testDamagedArchiveRollsBackAndUnreadableLibraryCanRecover]' passed (0.026 seconds).
+Test Case '-[AtlasTests.LibraryTests testDatesAreCivilDaysAndSameDayOrderIsStable]' started.
+Test Case '-[AtlasTests.LibraryTests testDatesAreCivilDaysAndSameDayOrderIsStable]' passed (0.000 seconds).
+Test Case '-[AtlasTests.LibraryTests testFullArchivePhotoRoundTripAndDeduplication]' started.
+Test Case '-[AtlasTests.LibraryTests testFullArchivePhotoRoundTripAndDeduplication]' passed (0.024 seconds).
+Test Case '-[AtlasTests.LibraryTests testHistoricalBoundaryIDsRoundTripWithoutRemapping]' started.
+Test Case '-[AtlasTests.LibraryTests testHistoricalBoundaryIDsRoundTripWithoutRemapping]' passed (0.014 seconds).
+Test Case '-[AtlasTests.LibraryTests testInterruptedWriteRollsBackOnReopen]' started.
+Test Case '-[AtlasTests.LibraryTests testInterruptedWriteRollsBackOnReopen]' passed (0.016 seconds).
+Test Case '-[AtlasTests.LibraryTests testInvalidPersistedCoordinateOffersRecoveryBeforeMapIndexing]' started.
+Test Case '-[AtlasTests.LibraryTests testInvalidPersistedCoordinateOffersRecoveryBeforeMapIndexing]' passed (0.006 seconds).
+Test Case '-[AtlasTests.LibraryTests testLargeArchiveUsesIndexedRegionAndLoadsWithoutReadingPhotoBlobs]' started.
+Test Case '-[AtlasTests.LibraryTests testLargeArchiveUsesIndexedRegionAndLoadsWithoutReadingPhotoBlobs]' passed (0.229 seconds).
+Test Case '-[AtlasTests.LibraryTests testLocalRestartKeepsRepeatedVisitsIndependent]' started.
+Test Case '-[AtlasTests.LibraryTests testLocalRestartKeepsRepeatedVisitsIndependent]' passed (0.011 seconds).
+Test Case '-[AtlasTests.LibraryTests testValidationDuplicateAndEditConflict]' started.
+Test Case '-[AtlasTests.LibraryTests testValidationDuplicateAndEditConflict]' passed (0.006 seconds).
+Test Case '-[AtlasTests.LibraryTests testVersionMigrationAndUnknownVersionRefusal]' started.
+Test Case '-[AtlasTests.LibraryTests testVersionMigrationAndUnknownVersionRefusal]' passed (0.008 seconds).
+Test Suite 'LibraryTests' passed at 2026-12-08 01:46:08.112.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.375 (0.376) seconds
+Test Suite 'MapTests' started at 2026-12-08 01:46:08.112.
+Test Case '-[AtlasTests.MapTests testGreatCircleContinuityAntipodesAndMultipleStops]' started.
+Test Case '-[AtlasTests.MapTests testGreatCircleContinuityAntipodesAndMultipleStops]' passed (0.001 seconds).
+Test Case '-[AtlasTests.MapTests testNativePlaybackMovesCameraStopsAtArrivalAndRespectsReducedMotion]' started.
+Test Case '-[AtlasTests.MapTests testNativePlaybackMovesCameraStopsAtArrivalAndRespectsReducedMotion]' passed (5.441 seconds).
+Test Case '-[AtlasTests.MapTests testNativePolygonFillsAndAttributedPNG]' started.
+Test Case '-[AtlasTests.MapTests testNativePolygonFillsAndAttributedPNG]' passed (0.545 seconds).
+Test Case '-[AtlasTests.MapTests testProjectionPolesSeamAndPacificViewport]' started.
+Test Case '-[AtlasTests.MapTests testProjectionPolesSeamAndPacificViewport]' passed (0.000 seconds).
+Test Suite 'MapTests' passed at 2026-12-08 01:46:14.099.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 5.987 (5.988) seconds
+Test Suite 'WindowTests' started at 2026-12-08 01:46:14.099.
+Test Case '-[AtlasTests.WindowTests testWindowSizesAppearancesAndLibraryViews]' started.
+Test Case '-[AtlasTests.WindowTests testWindowSizesAppearancesAndLibraryViews]' passed (4.574 seconds).
+Test Suite 'WindowTests' passed at 2026-12-08 01:46:18.674.
+	 Executed 1 test, with 0 failures (0 unexpected) in 4.574 (4.574) seconds
+Test Suite 'AtlasTests.xctest' passed at 2026-12-08 01:46:18.674.
+	 Executed 30 tests, with 0 failures (0 unexpected) in 17.541 (17.544) seconds
+Test Suite 'All tests' passed at 2026-12-08 01:46:18.674.
+	 Executed 30 tests, with 0 failures (0 unexpected) in 17.541 (17.545) seconds
+Atlas journal index, 10,000 visits: 0.028345108032226562 seconds
+Atlas 10,000-record metadata load and sort: 0.127991166 seconds

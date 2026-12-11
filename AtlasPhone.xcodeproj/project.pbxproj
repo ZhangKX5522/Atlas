@@ -1,0 +1,559 @@
+// !$*UTF8*$!
+{
+	"classes" = {
+	};
+	"objectVersion" = "77";
+	"archiveVersion" = "1";
+	"objects" = {
+		"2FDACDCA76C46E6B7B9AED80" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"MARKETING_VERSION" = "1.1";
+				"LD_RUNPATH_SEARCH_PATHS" = ( "$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks" );
+				"PRODUCT_BUNDLE_IDENTIFIER" = "studio.atlasjournal.pocket";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"CURRENT_PROJECT_VERSION" = "2";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"INFOPLIST_FILE" = "Config/AtlasPhone-Info.plist";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Atlas";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				"SUPPORTS_MACCATALYST" = "NO";
+			};
+			"name" = "Debug";
+		};
+		"01231714115903FCD040267E" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ( "90B009BE95EB8D1ACF886318" );
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"71B1257AA1CB87EBEE94DB42" = {
+			"path" = "Atlas.app";
+			"isa" = "PBXFileReference";
+			"includeInIndex" = "0";
+			"explicitFileType" = "wrapper.application";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"E2D9911ACFEDE6F9A483CCE8" = {
+			"path" = "AtlasUITests.xctest";
+			"isa" = "PBXFileReference";
+			"includeInIndex" = "0";
+			"explicitFileType" = "wrapper.cfbundle";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"C26EF1279FD954839E319713" = {
+			"isa" = "XCConfigurationList";
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+			"buildConfigurations" = ( "2FDACDCA76C46E6B7B9AED80", "4577135FFC317C7AA9261549" );
+		};
+		"32BB2E00E7A047DDC30C1846" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "iPhoneTests";
+			"sourceTree" = "<group>";
+		};
+		"1A65D787322224121D8EAC0C" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"MARKETING_VERSION" = "1.1";
+				"LD_RUNPATH_SEARCH_PATHS" = ( "$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks" );
+				"PRODUCT_BUNDLE_IDENTIFIER" = "studio.atlasjournal.pocket.uitests";
+				"TEST_TARGET_NAME" = "Atlas";
+				"CURRENT_PROJECT_VERSION" = "2";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+			};
+			"name" = "Release";
+		};
+		"9DEE1C0ED39EF4E2686F974B" = {
+			"dependencies" = (  );
+			"buildConfigurationList" = "C26EF1279FD954839E319713";
+			"productReference" = "71B1257AA1CB87EBEE94DB42";
+			"productType" = "com.apple.product-type.application";
+			"productName" = "Atlas";
+			"isa" = "PBXNativeTarget";
+			"fileSystemSynchronizedGroups" = ( "27AC88095FEC241E59131E5A" );
+			"buildPhases" = ( "FA3E853E970085207D01CD62", "7A905B6F407B5D70F244352F", "BD959EF0D9B9EFE2F50942A3" );
+			"name" = "Atlas";
+			"buildRules" = (  );
+		};
+		"BD6B9F704CE1C3FDF894E474" = {
+			"path" = "AtlasTests.xctest";
+			"isa" = "PBXFileReference";
+			"includeInIndex" = "0";
+			"explicitFileType" = "wrapper.cfbundle";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"3DB2B62794F4B4C98D97231D" = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "244210E48437B6556980A702";
+			"remoteGlobalIDString" = "9DEE1C0ED39EF4E2686F974B";
+			"remoteInfo" = "Atlas";
+			"proxyType" = "1";
+		};
+		"DFCFEB48D4E7E6FD2DA18A29" = {
+			"isa" = "XCConfigurationList";
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+			"buildConfigurations" = ( "45F80E27EF01670B2FD66020", "1A65D787322224121D8EAC0C" );
+		};
+		"1A980F3B1CB1031C6C0B2EE0" = {
+			"dependencies" = ( "749FF5CBFE55152931C92DED" );
+			"buildConfigurationList" = "DFCFEB48D4E7E6FD2DA18A29";
+			"productReference" = "E2D9911ACFEDE6F9A483CCE8";
+			"productType" = "com.apple.product-type.bundle.ui-testing";
+			"productName" = "AtlasUITests";
+			"isa" = "PBXNativeTarget";
+			"fileSystemSynchronizedGroups" = ( "D237CAD45C8C0BE042AE6EA9" );
+			"buildPhases" = ( "9972F905D57965554AD4B42F", "EA9C596B49F2893EC45A2060", "A7F91B77EE7AC84A0DBCEA32" );
+			"name" = "AtlasUITests";
+			"buildRules" = (  );
+		};
+		"FA3E853E970085207D01CD62" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ( "F18ADE5C174DC75D800D1725", "84517D49CC443B1A77B19AE0", "F505121B3C99B170842C3F15", "843C101E070CD7BFDBF2F052", "6FAA18074DC97FEB14159184", "BC7DDFE437B06D0880F4FAA7", "1F6C93166C2A246B12EB0917", "D5D98F53C2346D7C56166FE5", "6FF1B4753830995929DF055A", "A75D680D9A8E2D082E3607C1", "9D1332E07CFB0515F2AF29F0", "74A36A907B86D8CAFBFCF63B", "E469EA4C2046CF1931D52A27" );
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"4577135FFC317C7AA9261549" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"LD_RUNPATH_SEARCH_PATHS" = ( "$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks" );
+				"MARKETING_VERSION" = "1.1";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "studio.atlasjournal.pocket";
+				"CURRENT_PROJECT_VERSION" = "2";
+				"INFOPLIST_FILE" = "Config/AtlasPhone-Info.plist";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Atlas";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				"SUPPORTS_MACCATALYST" = "NO";
+			};
+			"name" = "Release";
+		};
+		"8523FAFAB5636070109E32BB" = {
+			"dependencies" = ( "5C4CACA33DDBE2420F030A74" );
+			"buildConfigurationList" = "4E96D22FEC757ED0763CAB62";
+			"productReference" = "BD6B9F704CE1C3FDF894E474";
+			"productType" = "com.apple.product-type.bundle.unit-test";
+			"productName" = "AtlasTests";
+			"isa" = "PBXNativeTarget";
+			"fileSystemSynchronizedGroups" = ( "32BB2E00E7A047DDC30C1846" );
+			"buildPhases" = ( "01231714115903FCD040267E", "D2A28DA8FFBD21185835AA35", "87DA60B2EB5A2158BF2A29E2" );
+			"name" = "AtlasTests";
+			"buildRules" = (  );
+		};
+		"27AC88095FEC241E59131E5A" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "iPhone";
+			"sourceTree" = "<group>";
+		};
+		"0A3E27B8CA818264D75C8D81" = {
+			"isa" = "PBXGroup";
+			"name" = "Products";
+			"children" = ( "71B1257AA1CB87EBEE94DB42", "BD6B9F704CE1C3FDF894E474", "E2D9911ACFEDE6F9A483CCE8" );
+			"sourceTree" = "<group>";
+		};
+		"749FF5CBFE55152931C92DED" = {
+			"isa" = "PBXTargetDependency";
+			"target" = "9DEE1C0ED39EF4E2686F974B";
+			"targetProxy" = "997E63A1870739F8AFD4441C";
+		};
+		"244210E48437B6556980A702" = {
+			"buildConfigurationList" = "FE02EB42E11007F41660DF62";
+			"projectDirPath" = "";
+			"projectRoot" = "";
+			"knownRegions" = ( "zh-Hans", "en", "Base" );
+			"isa" = "PBXProject";
+			"compatibilityVersion" = "Xcode 16.0";
+			"productRefGroup" = "0A3E27B8CA818264D75C8D81";
+			"mainGroup" = "4813494D137E1631BBA301D5";
+			"developmentRegion" = "zh-Hans";
+			"attributes" = {
+				"LastSwiftUpdateCheck" = "1600";
+				"BuildIndependentTargetsInParallel" = "1";
+				"LastUpgradeCheck" = "1600";
+				"TargetAttributes" = {
+					"1A980F3B1CB1031C6C0B2EE0" = {
+						"TestTargetID" = "9DEE1C0ED39EF4E2686F974B";
+					};
+				};
+			};
+			"targets" = ( "9DEE1C0ED39EF4E2686F974B", "8523FAFAB5636070109E32BB", "1A980F3B1CB1031C6C0B2EE0" );
+		};
+		"87DA60B2EB5A2158BF2A29E2" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (  );
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"7A905B6F407B5D70F244352F" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (  );
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"433548979C024CC63B5F3B8D" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"SUPPORTED_PLATFORMS" = "iphoneos";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "17.0";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"SWIFT_VERSION" = "6.0";
+				"CLANG_ENABLE_MODULES" = "YES";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "YES";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"DEVELOPMENT_TEAM" = "5DQQ8ZWF6L";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"ENABLE_TESTABILITY" = "YES";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG $(inherited)";
+			};
+			"name" = "Debug";
+		};
+		"FE02EB42E11007F41660DF62" = {
+			"isa" = "XCConfigurationList";
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+			"buildConfigurations" = ( "433548979C024CC63B5F3B8D", "B800A40FDE6F0A0218D9BCD2" );
+		};
+		"4813494D137E1631BBA301D5" = {
+			"isa" = "PBXGroup";
+			"sourceTree" = "<group>";
+			"children" = ( "27AC88095FEC241E59131E5A", "CD254590D6501E425F2CA4C1", "A64637DE0886EABBC777DB1C", "F689AC602D3AE053F5E69454", "32BB2E00E7A047DDC30C1846", "D237CAD45C8C0BE042AE6EA9", "0A3E27B8CA818264D75C8D81" );
+		};
+		"4E96D22FEC757ED0763CAB62" = {
+			"isa" = "XCConfigurationList";
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+			"buildConfigurations" = ( "E37E899E07408E0735E24E5D", "3D3C405332FC2628F45CC309" );
+		};
+		"EA9C596B49F2893EC45A2060" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (  );
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"BD959EF0D9B9EFE2F50942A3" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ( "A6EE3C0A0034CF59E83D6EFB", "03EDDEC7E720628B03021BD6", "00B072755E1E583F586FA7B2", "6EE6DE54F14FB23E6C485B2B" );
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"B800A40FDE6F0A0218D9BCD2" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"SDKROOT" = "iphoneos";
+				"SUPPORTED_PLATFORMS" = "iphoneos";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "17.0";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"SWIFT_VERSION" = "6.0";
+				"CLANG_ENABLE_MODULES" = "YES";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "YES";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"DEVELOPMENT_TEAM" = "5DQQ8ZWF6L";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-O";
+			};
+			"name" = "Release";
+		};
+		"E37E899E07408E0735E24E5D" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"MARKETING_VERSION" = "1.1";
+				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/Atlas.app/Atlas";
+				"LD_RUNPATH_SEARCH_PATHS" = ( "$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks" );
+				"PRODUCT_BUNDLE_IDENTIFIER" = "studio.atlasjournal.pocket.tests";
+				"BUNDLE_LOADER" = "$(TEST_HOST)";
+				"CURRENT_PROJECT_VERSION" = "2";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+			};
+			"name" = "Debug";
+		};
+		"997E63A1870739F8AFD4441C" = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "244210E48437B6556980A702";
+			"remoteGlobalIDString" = "9DEE1C0ED39EF4E2686F974B";
+			"remoteInfo" = "Atlas";
+			"proxyType" = "1";
+		};
+		"D237CAD45C8C0BE042AE6EA9" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "iPhoneUITests";
+			"sourceTree" = "<group>";
+		};
+		"D2A28DA8FFBD21185835AA35" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (  );
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"45F80E27EF01670B2FD66020" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"MARKETING_VERSION" = "1.1";
+				"LD_RUNPATH_SEARCH_PATHS" = ( "$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks" );
+				"PRODUCT_BUNDLE_IDENTIFIER" = "studio.atlasjournal.pocket.uitests";
+				"TEST_TARGET_NAME" = "Atlas";
+				"CURRENT_PROJECT_VERSION" = "2";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+			};
+			"name" = "Debug";
+		};
+		"A7F91B77EE7AC84A0DBCEA32" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (  );
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"3D3C405332FC2628F45CC309" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"MARKETING_VERSION" = "1.1";
+				"TEST_HOST" = "$(BUILT_PRODUCTS_DIR)/Atlas.app/Atlas";
+				"LD_RUNPATH_SEARCH_PATHS" = ( "$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks" );
+				"PRODUCT_BUNDLE_IDENTIFIER" = "studio.atlasjournal.pocket.tests";
+				"BUNDLE_LOADER" = "$(TEST_HOST)";
+				"CURRENT_PROJECT_VERSION" = "2";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+			};
+			"name" = "Release";
+		};
+		"5C4CACA33DDBE2420F030A74" = {
+			"isa" = "PBXTargetDependency";
+			"target" = "9DEE1C0ED39EF4E2686F974B";
+			"targetProxy" = "3DB2B62794F4B4C98D97231D";
+		};
+		"9972F905D57965554AD4B42F" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (  );
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"80EED59BF7DCD117A9FAFDD4" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "BoundaryReader.swift";
+			"path" = "Atlas/Geography/BoundaryReader.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"F18ADE5C174DC75D800D1725" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "80EED59BF7DCD117A9FAFDD4";
+		};
+		"E15BCE830FA5B72766BFC197" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "GeoCatalog.swift";
+			"path" = "Atlas/Geography/GeoCatalog.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"84517D49CC443B1A77B19AE0" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "E15BCE830FA5B72766BFC197";
+		};
+		"B013222BFFEEA90ED884F310" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "GeoModels.swift";
+			"path" = "Atlas/Geography/GeoModels.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"F505121B3C99B170842C3F15" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "B013222BFFEEA90ED884F310";
+		};
+		"5CF3C9EFBA40A885BB92CDDA" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "LibraryDatabase.swift";
+			"path" = "Atlas/Library/LibraryDatabase.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"843C101E070CD7BFDBF2F052" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "5CF3C9EFBA40A885BB92CDDA";
+		};
+		"9F633036E8CB37FE2450317F" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "PhotoAsset.swift";
+			"path" = "Atlas/Library/PhotoAsset.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"6FAA18074DC97FEB14159184" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "9F633036E8CB37FE2450317F";
+		};
+		"7F4B271508EC867F8DF80816" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "SQLiteConnection.swift";
+			"path" = "Atlas/Library/SQLiteConnection.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"BC7DDFE437B06D0880F4FAA7" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "7F4B271508EC867F8DF80816";
+		};
+		"8063385A32813E563FBFDF38" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "TravelLibrary.swift";
+			"path" = "Atlas/Library/TravelLibrary.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"1F6C93166C2A246B12EB0917" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "8063385A32813E563FBFDF38";
+		};
+		"3CD72620FFB6A34254C22198" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "TravelRecords.swift";
+			"path" = "Atlas/Library/TravelRecords.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"D5D98F53C2346D7C56166FE5" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "3CD72620FFB6A34254C22198";
+		};
+		"B61B706D7EA417613A01480A" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "MapGeometry.swift";
+			"path" = "Atlas/Map/MapGeometry.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"6FF1B4753830995929DF055A" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "B61B706D7EA417613A01480A";
+		};
+		"1D9A449C7C2F2AAB27587E5A" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "RegionImprint.swift";
+			"path" = "Atlas/DesignSystem/RegionImprint.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"A75D680D9A8E2D082E3607C1" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "1D9A449C7C2F2AAB27587E5A";
+		};
+		"3C0111FE73E3D2D6AFD6EB1E" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "AtlasDates.swift";
+			"path" = "Atlas/DesignSystem/AtlasDates.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"9D1332E07CFB0515F2AF29F0" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "3C0111FE73E3D2D6AFD6EB1E";
+		};
+		"A9BE761BC81A9FC89A9397CC" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "JournalIndex.swift";
+			"path" = "Atlas/Journal/JournalIndex.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"74A36A907B86D8CAFBFCF63B" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A9BE761BC81A9FC89A9397CC";
+		};
+		"638ECBD8C4EC0402A5B14349" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "JourneyImprint.swift";
+			"path" = "Atlas/Journal/JourneyImprint.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"E469EA4C2046CF1931D52A27" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "638ECBD8C4EC0402A5B14349";
+		};
+		"F689AC602D3AE053F5E69454" = {
+			"isa" = "PBXGroup";
+			"name" = "Shared Swift sources";
+			"children" = ( "80EED59BF7DCD117A9FAFDD4", "E15BCE830FA5B72766BFC197", "B013222BFFEEA90ED884F310", "5CF3C9EFBA40A885BB92CDDA", "9F633036E8CB37FE2450317F", "7F4B271508EC867F8DF80816", "8063385A32813E563FBFDF38", "3CD72620FFB6A34254C22198", "B61B706D7EA417613A01480A", "1D9A449C7C2F2AAB27587E5A", "3C0111FE73E3D2D6AFD6EB1E", "A9BE761BC81A9FC89A9397CC", "638ECBD8C4EC0402A5B14349" );
+			"sourceTree" = "<group>";
+		};
+		"3CE3EF6F4214590923DD65AC" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "folder";
+			"name" = "Geography";
+			"path" = "Atlas/Resources/Geography";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"A6EE3C0A0034CF59E83D6EFB" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "3CE3EF6F4214590923DD65AC";
+		};
+		"C83B5048F7BC58D297F7BA80" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "image.png";
+			"name" = "AtlasBluePlate.png";
+			"path" = "Atlas/Resources/AtlasBluePlate.png";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"03EDDEC7E720628B03021BD6" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "C83B5048F7BC58D297F7BA80";
+		};
+		"A08B45CFF28C5C4E6F051EC6" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "image.png";
+			"name" = "AtlasPaperPlate.png";
+			"path" = "Atlas/Resources/AtlasPaperPlate.png";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"00B072755E1E583F586FA7B2" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A08B45CFF28C5C4E6F051EC6";
+		};
+		"802B1EDB096E23F6FEE23A9E" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "image.png";
+			"name" = "AtlasRelief.png";
+			"path" = "Atlas/Resources/AtlasRelief.png";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"6EE6DE54F14FB23E6C485B2B" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "802B1EDB096E23F6FEE23A9E";
+		};
+		"A64637DE0886EABBC777DB1C" = {
+			"isa" = "PBXGroup";
+			"name" = "Offline atlas";
+			"children" = ( "3CE3EF6F4214590923DD65AC", "C83B5048F7BC58D297F7BA80", "A08B45CFF28C5C4E6F051EC6", "802B1EDB096E23F6FEE23A9E" );
+			"sourceTree" = "<group>";
+		};
+		"814C2A395E2C6F8163473AE7" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "GeographyTests.swift";
+			"path" = "AtlasTests/GeographyTests.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"90B009BE95EB8D1ACF886318" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "814C2A395E2C6F8163473AE7";
+		};
+		"CD254590D6501E425F2CA4C1" = {
+			"isa" = "PBXGroup";
+			"name" = "Shared geography tests";
+			"children" = ( "814C2A395E2C6F8163473AE7" );
+			"sourceTree" = "<group>";
+		};
+	};
+	"rootObject" = "244210E48437B6556980A702";
+}

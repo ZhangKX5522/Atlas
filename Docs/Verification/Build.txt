@@ -1,0 +1,19 @@
+Atlas 1.0 / Release
+2026-12-08 · macOS 27.2.1 · Apple Silicon
+Xcode 27.2
+Build version 27B52
+Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)
+Target: arm64-apple-macosx27.2.0
+Architectures in the fat file: Delivery/Atlas.app/Contents/MacOS/Atlas are: x86_64 arm64
+Delivery/Atlas.app: valid on disk
+Delivery/Atlas.app: satisfies its Designated Requirement
+{
+  "com.apple.security.app-sandbox" => true
+  "com.apple.security.files.user-selected.read-write" => true
+}
+Xcode Release build: SUCCEEDED
+Xcode build-for-testing (including AtlasUITests): SUCCEEDED
+Disk image: verified; mounted read-only; app signature, executable and Applications link checked.
+705799e03226ea34940389fe054410f42fd3ebb9babce378613864502bba7b06  Atlas-1.0.dmg
+Standalone app launched: True, studio.atlasjournal.Atlas
+Visible windows: Atlas

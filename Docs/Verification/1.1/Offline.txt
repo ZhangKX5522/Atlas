@@ -1,0 +1,6 @@
+sandbox_extension_issue_file_to_process failed for /var/folders/mw/sfgywsg54cvgrx3jc5g4fw800000gn/T//atlas-offline.9RWaFj/AtlasOffline.app: 1 (Operation not permitted)
+PASS IPv4 loopback connect denied: EPERM (1)
+PASS release geography: 258 country/region polygons, 369 mainland units; point hits CN-310000, JPN
+PASS SQLite + route: 2 stops, 1 journey, 49 path vertices, 1770.4 km; midpoint frame sampled
+PASS native footprint + route PNG: 1920 × 1080, 537512 bytes
+PASS archive/export/restore/reopen: 2 identical visits, 1 identical journey

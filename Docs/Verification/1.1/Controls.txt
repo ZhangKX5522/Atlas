@@ -1,0 +1,60 @@
+Building for debugging...
+[2 / 5] Atlas-product
+[3 / 6] Atlas-product
+[5 / 9] Atlas
+[6 / 10] Atlas
+[13 / 17] Atlas-product
+[14 / 18] Atlas-product
+[15 / 19] Atlas-product
+[16 / 20] Atlas-product
+[18 / 21] Atlas-product
+[23 / 26] Atlas
+[24 / 27] Atlas
+[25 / 28] Atlas
+[26 / 29] Atlas
+[29 / 32] AtlasTests-product
+[32 / 35] AtlasTests-product
+[34 / 35] AtlasTests-product
+Build complete! (5.06秒)
+Test Suite 'Selected tests' started at 2026-12-08 09:20:26.446.
+Test Suite 'AtlasTests.xctest' started at 2026-12-08 09:20:26.446.
+Test Suite 'PagesTests' started at 2026-12-08 09:20:26.446.
+Test Case '-[AtlasTests.PagesTests testDetail]' started.
+Test Case '-[AtlasTests.PagesTests testDetail]' passed (1.130 seconds).
+Test Case '-[AtlasTests.PagesTests testSearch]' started.
+Test Case '-[AtlasTests.PagesTests testSearch]' passed (1.658 seconds).
+Test Case '-[AtlasTests.PagesTests testSettings]' started.
+Test Case '-[AtlasTests.PagesTests testSettings]' passed (1.394 seconds).
+Test Case '-[AtlasTests.PagesTests testSourcesEntry]' started.
+Test Case '-[AtlasTests.PagesTests testSourcesEntry]' passed (0.538 seconds).
+Test Suite 'PagesTests' passed at 2026-12-08 09:20:31.167.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 4.720 (4.720) seconds
+Test Suite 'AtlasTests.xctest' passed at 2026-12-08 09:20:31.167.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 4.720 (4.721) seconds
+Test Suite 'Selected tests' passed at 2026-12-08 09:20:31.167.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 4.720 (4.721) seconds
+Building for debugging...
+[1 / 4]
+[2 / 5] Atlas-product
+[3 / 6] Atlas-product
+[5 / 9] Atlas
+[6 / 10] Atlas
+[11 / 15] Atlas-product
+[13 / 16] Atlas-product
+[17 / 20] Atlas
+[20 / 23] AtlasTests-product
+[22 / 25] AtlasTests-product
+[27 / 29] AtlasTests-product
+[29 / 29] AtlasTests-product
+Build complete! (6.23秒)
+Test Suite 'Selected tests' started at 2026-12-08 09:22:51.291.
+Test Suite 'AtlasTests.xctest' started at 2026-12-08 09:22:51.291.
+Test Suite 'PagesTests' started at 2026-12-08 09:22:51.291.
+Test Case '-[AtlasTests.PagesTests testAlbum]' started.
+Test Case '-[AtlasTests.PagesTests testAlbum]' passed (1.781 seconds).
+Test Suite 'PagesTests' passed at 2026-12-08 09:22:53.073.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1.781 (1.781) seconds
+Test Suite 'AtlasTests.xctest' passed at 2026-12-08 09:22:53.073.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1.781 (1.782) seconds
+Test Suite 'Selected tests' passed at 2026-12-08 09:22:53.073.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1.781 (1.782) seconds

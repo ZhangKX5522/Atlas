@@ -1,0 +1,26 @@
+ATLAS · GEOGRAPHIC DATA
+2026-12-08 release
+
+WORLD COUNTRIES AND TERRITORIES
+Made with Natural Earth. Admin 0 – Countries, 1:10 million, v5.1.1.
+World populated places and names, 1:10 million, v5.1.2.
+Both datasets are in the public domain and may be used commercially.
+https://www.naturalearthdata.com/about/terms-of-use/
+https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-countries/
+https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/
+Default Natural Earth cartographic boundaries and territory groupings are used.
+https://www.naturalearthdata.com/about/disputed-boundaries-policy/
+
+MAINLAND CHINA
+Cheng, R., Xiao, C., Wang, Y. & Hu, Y. (2026).
+CTAmap: A continuous vector dataset of Chinese administrative divisions from 2000 to 2026 (v2) [Data set]. Zenodo.
+https://doi.org/10.5281/zenodo.22179207
+Published under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+Complete license: CC-BY-4.0.txt, distributed with this notice.
+
+Atlas uses the 2026-01-01 prefecture snapshot in WGS 84, including city-equivalent directly administered units. Atlas filters to mainland units, clips polygons to the parent Natural Earth land footprint, simplifies vertices, quantizes coordinates, indexes names and computes representative points. Historical visits display on this single snapshot.
+These changes were made by Atlas. Attribution does not imply endorsement.
+
+Schema 1 · AtlasGazetteer.json and AtlasBoundaries.atlasgeo
+Full details and reproducible preparation scripts are included in the source distribution.
