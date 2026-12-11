@@ -29,9 +29,8 @@ final class PhoneMapFramePerformanceTests: XCTestCase {
         override func setTranslation(_ translation: CGPoint, in view: UIView?) { displacement = translation }
     }
 
-    private func makeWindow() throws -> (UIWindow, PhoneMapCanvas) {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive })
+    private func makeWindow() async throws -> (UIWindow, PhoneMapCanvas) {
+        let scene = try await activeMapTestScene()
         let window = UIWindow(windowScene: scene)
         let controller = UIViewController()
         let canvas = PhoneMapCanvas(frame: window.bounds)
@@ -68,7 +67,7 @@ final class PhoneMapFramePerformanceTests: XCTestCase {
     }
 
     func testWorldAndRegionalDragFrameIntervals() async throws {
-        let (window, canvas) = try makeWindow()
+        let (window, canvas) = try await makeWindow()
         defer { window.isHidden = true }
         let catalog = try GeoCatalog.load()
         canvas.update(catalog: catalog, visited: ["FRA", "JPN", "CN-310000", "CN-420100"], routes: [], selected: nil,
@@ -107,8 +106,57 @@ final class PhoneMapFramePerformanceTests: XCTestCase {
         }
     }
 
+    func testMovingPinchAcrossTileLevelsAndReleaseFrameIntervals() async throws {
+        let (window, canvas) = try await makeWindow()
+        defer { window.isHidden = true }
+        let catalog = try GeoCatalog.load()
+        func prepare(reduced: Bool) {
+            canvas.update(catalog: catalog, visited: ["CN-310000", "CN-420100", "JPN"], routes: [], selected: nil,
+                          paper: false, reduced: reduced, differentiated: false, active: true, fontScale: 1,
+                          obstacles: [], annotation: nil, strongInk: false, request: nil)
+        }
+        prepare(reduced: true)
+        canvas.apply(.locate(AtlasRouteStop(name: "Wuhan", latitude: 30.59, longitude: 114.30)))
+        prepare(reduced: false)
+        try await Task.sleep(for: .milliseconds(450))
+        let original = canvas.camera.zoom
+        let pinch = ScriptedMapPinch()
+        let center = CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY)
+        let action = NSSelectorFromString("pinch:")
+        pinch.midpoint = center
+        pinch.phase = .began
+        _ = canvas.perform(action, with: pinch)
+        var low = original, high = original
+        var anchor: Double?
+        let probe = FrameProbe()
+        probe.advance = { timestamp in
+            let start = anchor ?? timestamp
+            anchor = start
+            let t = (timestamp - start) * .pi
+            pinch.phase = .changed
+            pinch.midpoint = CGPoint(x: center.x + 44 * sin(t), y: center.y + 32 * sin(2 * t))
+            pinch.scale = exp(1.6 * sin(t))
+            pinch.speed = 1.6 * .pi * cos(t) * pinch.scale
+            _ = canvas.perform(action, with: pinch)
+            low = min(low, canvas.camera.zoom)
+            high = max(high, canvas.camera.zoom)
+        }
+        let link = start(probe)
+        defer { link.invalidate() }
+        try await Task.sleep(for: .seconds(6))
+        probe.advance = nil
+        let released = canvas.camera.zoom
+        pinch.phase = .ended
+        _ = canvas.perform(action, with: pinch)
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertLessThan(low, original / 4)
+        XCTAssertGreaterThan(high, original * 4)
+        XCTAssertGreaterThan(canvas.camera.zoom, released)
+        report("PINCH", intervals(probe))
+    }
+
     func testOnscreenJourneyFrameIntervals() async throws {
-        let (window, canvas) = try makeWindow()
+        let (window, canvas) = try await makeWindow()
         defer { window.isHidden = true }
         let catalog = try GeoCatalog.load()
         let route = AtlasRoute(id: "frame-test", title: "Pacific", stops: [

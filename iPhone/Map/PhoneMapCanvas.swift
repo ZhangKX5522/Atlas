@@ -38,6 +38,9 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         set { storedCamera = limits.constrained(newValue) }
     }
     private var panMotion = PhonePanMotion()
+    private var pinchMotion = PhonePinchMotion()
+    private var remainingFinger: CGPoint?
+    private var pairChanged = false
     private var flight: MapCameraFlight?
     private var play: (route: PhoneChartRoute, start: Double)?
     private var story: PhoneMapStory?
@@ -77,10 +80,11 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         accessibilityLabel = "交互式旅行地图"
         accessibilityIdentifier = "phone.map.canvas"
         accessibilityHint = "上下轻扫缩放，更多操作可平移地图或逐个浏览到访地区。"
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(drag(_:)))
-        pan.maximumNumberOfTouches = 1
+        let pan = PhoneMapPanRecognizer(target: self, action: #selector(drag(_:)))
+        pan.maximumNumberOfTouches = 2
         pan.delegate = self
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
+        pinch.delegate = self
         let tap = UITapGestureRecognizer(target: self, action: #selector(tap(_:)))
         let double = UITapGestureRecognizer(target: self, action: #selector(doubleTap(_:)))
         double.numberOfTapsRequired = 2
@@ -103,7 +107,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         var dirty = !wasActive
         let initial = plate?.catalog !== catalog
         if initial {
-            panMotion = PhonePanMotion()
+            resetTouchMotion()
             plate = PhoneChartPlate(catalog: catalog)
             opening = true
             dirty = true
@@ -111,7 +115,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         if self.reduced != reduced {
             self.reduced = reduced
             if reduced {
-                panMotion = PhonePanMotion()
+                resetTouchMotion()
                 if let end = flight?.to { camera = end; flight = nil }
                 if let play { complete(play.route) }
                 added.removeAll()
@@ -182,8 +186,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
     private func updateViewport() {
         guard ready else { return }
         if previousSize != bounds.size {
-            panMotion = PhonePanMotion()
-            lastPinch = nil
+            resetTouchMotion()
             let oldSize = previousSize
             previousSize = bounds.size
             if !opening, oldSize.width > 0, oldSize.height > 0 {
@@ -321,10 +324,19 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         flight = MapCameraFlight(from: camera, to: target, viewport: viewPort, start: CACurrentMediaTime(), duration: duration)
         startClock()
     }
+    private func resetTouchMotion() {
+        panMotion = PhonePanMotion()
+        pinchMotion = PhonePinchMotion()
+        remainingFinger = nil
+        pairChanged = false
+    }
+
+    private var touchMotionActive: Bool { panMotion.needsFrame || pinchMotion.needsFrame }
+
     private func startClock() {
         guard active, let window else { return }
         let displayMaximum = Float(window.windowScene?.screen.maximumFramesPerSecond ?? 60)
-        let preferred: Float = panMotion.needsFrame ? displayMaximum : min(60, displayMaximum)
+        let preferred: Float = touchMotionActive ? displayMaximum : min(60, displayMaximum)
         if let clock {
             if clock.preferredFrameRateRange.preferred != preferred {
                 clock.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: preferred, preferred: preferred)
@@ -349,15 +361,17 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
     func suspend() {
         clock?.invalidate(); clock = nil
         basemap.suspend()
-        panMotion = PhonePanMotion()
-        lastPinch = nil
+        resetTouchMotion()
         cancel()
         pending = nil
         added.removeAll()
     }
     private func cancel() {
         panMotion.interrupt()
-        if panMotion.needsFrame { startClock() }
+        pinchMotion.interrupt(at: CACurrentMediaTime())
+        remainingFinger = nil
+        pairChanged = false
+        if touchMotionActive { startClock() }
         flight = nil; play = nil; arrival = nil
         setStory(nil)
         setNeedsLayout()
@@ -368,6 +382,9 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         lastFrame = now
         if panMotion.needsFrame {
             camera = panMotion.advance(to: link.timestamp, camera: camera, limits: limits)
+        }
+        if pinchMotion.needsFrame {
+            camera = pinchMotion.advance(to: link.timestamp, camera: camera, limits: limits)
         }
         if let f = flight {
             let t = min(1, max(0, (now-f.start)/f.duration))
@@ -391,16 +408,22 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         }
         added = added.filter { now - $0.value < 0.65 }
         setNeedsLayout()
-        if !panMotion.needsFrame && flight == nil && play == nil && added.isEmpty && now - selectedAt > 0.32 {
+        if !touchMotionActive && flight == nil && play == nil && added.isEmpty && now - selectedAt > 0.32 {
             clock?.invalidate(); clock = nil
         }
+    }
+
+    private var presentation: PhoneMapPresentation {
+        let pull = camera.zoom > limits.minimumZoom ? panMotion.edgePull : 0
+        return PhoneMapPresentation(viewport: viewPort, pinch: pinchMotion, pull: pull)
     }
 
     /// A pan and a display-link tick can arrive in the same run-loop turn. Layout
     /// commits their final camera once, with all map layers at the same position.
     private func updateLayers() {
         guard let plate else { return }
-        let view = viewPort
+        let geometry = presentation
+        let view = geometry.view
         let now = clock == nil ? CACurrentMediaTime() : max(lastFrame, CACurrentMediaTime())
         let displayScale = traitCollection.displayScale
         CATransaction.begin()
@@ -411,9 +434,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         // slightly into the opposite edge, leaving all controls and notes still.
         mapSurface.bounds = CGRect(origin: .zero, size: view.size)
         mapSurface.position = CGPoint(x: bounds.midX, y: bounds.midY)
-        let pull = camera.zoom > limits.minimumZoom ? panMotion.edgePull : 0
-        mapSurface.setAffineTransform(CGAffineTransform(a: 1, b: 0, c: 0, d: 1 + abs(pull) / view.size.height,
-                                                        tx: 0, ty: pull / 2))
+        mapSurface.setAffineTransform(geometry.transform)
         basemap.update(plate: plate, view: view, paper: paper, displayScale: displayScale)
         footprints.update(view: view, plate: plate, features: visitFeatures, revision: visitsRevision,
                           ink: ink, selection: false, hatch: differentiated,
@@ -439,9 +460,10 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
                   let first = stops.first, let last = stops.last {
             priority += [first, last]
         }
+        let exclusions = geometry.transform.isIdentity ? obstacles : obstacles.map { mapSurface.convert($0, from: layer) }
         lettering.update(view: view, plate: plate, ink: ink, visited: visited, drawings: drawings,
                          playing: play?.route.drawing.route.id, progress: progress, time: now,
-                         priority: priority, obstacles: obstacles, fontScale: fontScale, displayScale: displayScale)
+                         priority: priority, obstacles: exclusions, fontScale: fontScale, displayScale: displayScale)
         wash.update(note: annotation, within: bounds, ink: ink, strong: strongInk)
     }
 
@@ -468,8 +490,9 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
 
     func place(at point: CGPoint) -> GeoPlace? {
         guard let plate, ready else { return nil }
-        let view = viewPort
-        let point = panMotion.edgePull == 0 ? point : mapSurface.convert(point, from: layer)
+        let geometry = presentation
+        let view = geometry.view
+        let point = geometry.transform.isIdentity ? point : mapSurface.convert(point, from: layer)
         guard view.chartBounds.contains(point), let coordinate = AtlasProjection.unproject(view.world(point)),
               let region = plate.catalog.region(at: coordinate, includingPrefectures: view.scale >= 12) else { return nil }
         return plate.catalog.place(for: region)
@@ -484,10 +507,16 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
     }
     @objc private func doubleTap(_ g: UITapGestureRecognizer) { zoomAt(g.location(in: self), by: 2, animated: true) }
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        // A finger can be replaced without moving the survivor far enough to pan.
+        // Rebase the next pair even if UIKit keeps the original pinch alive.
+        if gestureRecognizer is UIPinchGestureRecognizer && pinchMotion.isTracking {
+            pairChanged = true
+        }
         // Brake on contact, before UIKit waits for the pan threshold or a second tap.
         // A touch that caught a moving sheet must not also select a place.
-        if gestureRecognizer is UITapGestureRecognizer && panMotion.isCoasting {
+        if gestureRecognizer is UITapGestureRecognizer && (panMotion.isCoasting || pinchMotion.needsFrame) {
             panMotion.interrupt()
+            pinchMotion.interrupt(at: CACurrentMediaTime())
             return false
         }
         return true
@@ -495,14 +524,29 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-        gestureRecognizer.view === self && other.view === self &&
-            gestureRecognizer is UIPanGestureRecognizer && other is UIPinchGestureRecognizer
+        guard gestureRecognizer.view === self, other.view === self else { return false }
+        return (gestureRecognizer is UIPanGestureRecognizer && other is UIPinchGestureRecognizer) ||
+               (gestureRecognizer is UIPinchGestureRecognizer && other is UIPanGestureRecognizer)
     }
 
     @objc private func drag(_ gesture: UIPanGestureRecognizer) {
-        guard ready, lastPinch == nil else { return }
+        guard ready else { return }
         let time = CACurrentMediaTime()
-        if gesture.state == .began {
+        let survivor = (gesture as? PhoneMapPanRecognizer)?.survivor
+        if pinchMotion.isTracking || (survivor != nil && !panMotion.isTracking) {
+            // UIKit can keep the pinch alive until *both* fingers lift. Transfer
+            // only after the remaining finger actually moves, not on staggered lift.
+            guard gesture.numberOfTouches == 1, gesture.state == .changed || gesture.state == .began else { return }
+            let point = gesture.location(in: self)
+            let origin = survivor ?? remainingFinger ?? point
+            remainingFinger = origin
+            let delta = CGPoint(x: point.x - origin.x, y: point.y - origin.y)
+            guard hypot(delta.x, delta.y) >= 2 else { return }
+            // Discard two-finger velocity once, at the ownership change.
+            gesture.setTranslation(delta, in: self)
+            cancel()
+            panMotion.begin(at: time)
+        } else if gesture.state == .began {
             cancel()
             opening = false
             panMotion.begin(at: time)
@@ -529,22 +573,39 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         }
         if panMotion.needsFrame { startClock() }
     }
-    private var lastPinch: CGPoint?
-    @objc private func pinch(_ g: UIPinchGestureRecognizer) {
+
+    @objc private func pinch(_ gesture: UIPinchGestureRecognizer) {
         guard ready else { return }
-        let p = g.location(in: self)
-        if g.state == .began { cancel(); opening = false; lastPinch = p }
-        if g.state == .changed, let anchor = lastPinch {
-            let target = limits.zoomed(camera, to: camera.zoom * g.scale, from: anchor, to: p)
-            g.scale = 1
-            lastPinch = p
-            if target != camera {
-                camera = target
-                setNeedsLayout()
+        let time = CACurrentMediaTime()
+        switch gesture.state {
+        case .began, .changed:
+            guard gesture.numberOfTouches == 2, gesture.scale.isFinite, gesture.scale > 0 else { return }
+            let midpoint = gesture.location(in: self)
+            guard midpoint.x.isFinite, midpoint.y.isFinite else { return }
+            if gesture.state == .began || pairChanged || (!pinchMotion.isTracking && panMotion.isTracking) {
+                cancel()
+                opening = false
+                // The same recognizer may resume after a one-finger interlude.
+                let initial = gesture.state == .began ? 1 : gesture.scale
+                pinchMotion.begin(at: midpoint, scale: initial)
             }
+            guard pinchMotion.isTracking else { return }
+            remainingFinger = nil
+            camera = pinchMotion.track(scale: gesture.scale, velocity: gesture.velocity, midpoint: midpoint,
+                                       at: time, camera: camera, limits: limits, reduced: reduced)
+            setNeedsLayout()
+        case .ended:
+            // The recognizer's terminal location can be the last finger, or zero.
+            // The motion keeps the last actual midpoint throughout the glide.
+            pinchMotion.release(velocity: gesture.velocity, at: time, camera: camera, reduced: reduced)
+        case .cancelled, .failed:
+            pinchMotion.interrupt(at: time)
+        default:
+            return
         }
-        if g.state == .ended || g.state == .cancelled || g.state == .failed { lastPinch = nil }
+        if touchMotionActive { startClock() }
     }
+
     private func zoomAt(_ p: CGPoint, by factor: Double, animated: Bool) {
         guard ready else { return }
         let next = (flight?.to.zoom ?? camera.zoom) * factor
@@ -591,5 +652,27 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
             }
         }
         accessibilityCustomActions = actions
+    }
+}
+
+/// Keep the exact position of the surviving finger even if a symmetric pinch
+/// has not crossed the native pan recognizer's translation threshold yet.
+@MainActor
+private final class PhoneMapPanRecognizer: UIPanGestureRecognizer {
+    private(set) var survivor: CGPoint?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        survivor = nil
+        super.touchesBegan(touches, with: event)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        let remaining = event.touches(for: self)?.filter {
+            !touches.contains($0) && $0.phase != .ended && $0.phase != .cancelled
+        }
+        if let remaining, remaining.count == 1 {
+            survivor = remaining.first?.location(in: view)
+        }
+        super.touchesEnded(touches, with: event)
     }
 }

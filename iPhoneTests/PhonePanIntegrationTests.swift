@@ -17,17 +17,6 @@ final class PhonePanIntegrationTests: XCTestCase {
         override func velocity(in view: UIView?) -> CGPoint { speed }
     }
 
-    private final class Pinch: UIPinchGestureRecognizer {
-        var phase: UIGestureRecognizer.State = .possible
-        override var state: UIGestureRecognizer.State {
-            get { phase }
-            set { phase = newValue }
-        }
-        override func location(in view: UIView?) -> CGPoint {
-            CGPoint(x: 180, y: 380)
-        }
-    }
-
     @MainActor
     private final class MapSession: NSObject {
         let window: UIWindow
@@ -109,14 +98,13 @@ final class PhonePanIntegrationTests: XCTestCase {
         }
     }
 
-    private func makeSession() throws -> MapSession {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive })
+    private func makeSession() async throws -> MapSession {
+        let scene = try await activeMapTestScene()
         return try MapSession(scene: scene)
     }
 
     func testReleaseSpeedControlsTravelAndGlideSettlesWithoutReversing() async throws {
-        let map = try makeSession()
+        let map = try await makeSession()
         defer { map.window.isHidden = true }
         try await map.drag(x: 100)
         let slow = try await map.observe(.milliseconds(750), label: "slow")
@@ -143,7 +131,7 @@ final class PhonePanIntegrationTests: XCTestCase {
     }
 
     func testFingerRetakesCameraAndCancelReduceMotionOrFlightClearMomentum() async throws {
-        let map = try makeSession()
+        let map = try await makeSession()
         defer { map.window.isHidden = true }
         try await map.drag(x: 1000)
         try await Task.sleep(for: .milliseconds(95))
@@ -176,7 +164,7 @@ final class PhonePanIntegrationTests: XCTestCase {
     }
 
     func testTouchDownBrakesWithoutSelectionAndPinchTakesOverWithoutTrailingVelocity() async throws {
-        let map = try makeSession()
+        let map = try await makeSession()
         defer { map.window.isHidden = true }
         let tap = try XCTUnwrap(map.canvas.gestureRecognizers?.compactMap { $0 as? UITapGestureRecognizer }
             .first(where: { $0.numberOfTapsRequired == 1 }))
@@ -192,7 +180,8 @@ final class PhonePanIntegrationTests: XCTestCase {
         try await map.drag(x: -1200)
         try await Task.sleep(for: .milliseconds(65))
         let action = NSSelectorFromString("pinch:")
-        let pinch = Pinch()
+        let pinch = ScriptedMapPinch()
+        pinch.midpoint = CGPoint(x: 180, y: 380)
         pinch.phase = .began
         _ = map.canvas.perform(action, with: pinch)
         pinch.phase = .changed
@@ -208,7 +197,7 @@ final class PhonePanIntegrationTests: XCTestCase {
     }
 
     func testDiagonalFlickContinuesAcrossTheDateLineAtTheNorthLimit() async throws {
-        let map = try makeSession()
+        let map = try await makeSession()
         defer { map.window.isHidden = true }
         let size = map.canvas.bounds.size
         let scale = MapViewport(size: size, camera: MapCamera(zoom: 32)).scale

@@ -5,6 +5,7 @@ struct PhoneCameraLimits {
     let size: CGSize
     private let baseScale: Double
     let minimumZoom: Double
+    let maximumZoom: Double = 450
 
     init(size: CGSize) {
         self.size = size
@@ -13,7 +14,7 @@ struct PhoneCameraLimits {
     }
 
     private func boundedZoom(_ zoom: Double) -> Double {
-        max(minimumZoom, min(450, zoom))
+        max(minimumZoom, min(maximumZoom, zoom))
     }
 
     func constrained(_ proposal: MapCamera) -> MapCamera {
