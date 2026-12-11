@@ -94,7 +94,7 @@ struct AtlasOfflineCheck {
         window.contentView = canvas
         canvas.update(catalog: catalog, visited: index.visitedIDs, routes: index.routes,
                       selection: nil, paper: false, reduced: true, request: AtlasMapRequest(action: .fitVisited))
-        let bytes = try canvas.snapshotPNG()
+        let bytes = try canvas.snapshotPNG(scope: .world)
         guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw CheckFailure(message: "无法解码导出的地图") }
         try require(image.width >= 960 && image.height >= 540 && bytes.count > 20_000, "地图没有形成有效图像")

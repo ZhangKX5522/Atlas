@@ -32,13 +32,13 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
     private var drawings: [PhoneChartRoute] = []
     private var routes: [AtlasRoute] = []
     private var storedCamera = MapCamera()
-    private var limits: PhoneCameraLimits { PhoneCameraLimits(size: bounds.size) }
+    private var limits: MapCameraLimits { MapCameraLimits(size: bounds.size) }
     private(set) var camera: MapCamera {
         get { limits.constrained(storedCamera) }
         set { storedCamera = limits.constrained(newValue) }
     }
-    private var panMotion = PhonePanMotion()
-    private var pinchMotion = PhonePinchMotion()
+    private var panMotion = MapPanMotion()
+    private var pinchMotion = MapPinchMotion()
     private var remainingFinger: CGPoint?
     private var pairChanged = false
     private var flight: MapCameraFlight?
@@ -212,12 +212,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
     private func frameInitialMap() {
         guard opening, ready else { return }
         if let target = plate?.fit(ids: visited, in: bounds.size, near: camera.center) { camera = target }
-        else {
-            // A portrait sheet opens on Eurasia. The world control returns to the pole-to-pole scale.
-            let scale = max(bounds.width / 360, bounds.height / (2 * AtlasProjection.polarY))
-            camera = MapCamera(center: CGPoint(x: max(0, 1 - bounds.width / (360 * scale)) * 116, y: -6),
-                               zoom: scale / viewPort.baseScale)
-        }
+        else { camera = viewPort.openingCamera }
     }
 
     private func consume() {
@@ -254,7 +249,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
             } else {
                 setStory(storyFor(route, leg: 0, arrived: false))
                 play = (route, CACurrentMediaTime() + 0.60)
-                fly(MapCamera(center: p, zoom: guideZoom(first)), duration: 0.60)
+                fly(MapCamera(center: p, zoom: viewPort.guideZoom(for: first)), duration: 0.60)
                 startClock()
             }
         case .exportPNG(let scope):
@@ -306,15 +301,11 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
     private func complete(_ route: PhoneChartRoute) {
         guard let leg = route.drawing.legs.last, let end = leg.points.last else { return }
         camera = MapCamera(center: CGPoint(x: AtlasProjection.nearestLongitude(end.x, to: camera.center.x), y: end.y),
-                           zoom: guideZoom(leg))
+                           zoom: viewPort.guideZoom(for: leg))
         flight = nil; play = nil
         arrival = route.drawing.route.stops.last
         setStory(storyFor(route, leg: route.drawing.legs.count-1, arrived: true))
         setNeedsLayout()
-    }
-    private func guideZoom(_ leg: AtlasRouteLeg) -> Double {
-        let scale = min(bounds.width * 0.78 / max(8, leg.bounds.width), bounds.height * 0.52 / max(8, leg.bounds.height))
-        return min(50, max(1.7, scale / viewPort.baseScale))
     }
     private func fly(_ destination: MapCamera, duration: Double = 0.51) {
         var proposal = destination
@@ -325,8 +316,8 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         startClock()
     }
     private func resetTouchMotion() {
-        panMotion = PhonePanMotion()
-        pinchMotion = PhonePinchMotion()
+        panMotion = MapPanMotion()
+        pinchMotion = MapPinchMotion()
         remainingFinger = nil
         pairChanged = false
     }
@@ -401,7 +392,7 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
                 var follow = camera
                 follow.center.x += (AtlasProjection.nearestLongitude(head.x, to: follow.center.x) - follow.center.x) * k
                 follow.center.y += (head.y - follow.center.y) * k
-                follow.zoom += (guideZoom(leg) - follow.zoom) * k
+                follow.zoom += (viewPort.guideZoom(for: leg) - follow.zoom) * k
                 camera = follow
                 setStory(storyFor(play.route, leg: p.leg, arrived: false))
             }
@@ -413,9 +404,9 @@ final class PhoneMapCanvas: UIView, UIGestureRecognizerDelegate {
         }
     }
 
-    private var presentation: PhoneMapPresentation {
+    private var presentation: MapPresentation {
         let pull = camera.zoom > limits.minimumZoom ? panMotion.edgePull : 0
-        return PhoneMapPresentation(viewport: viewPort, pinch: pinchMotion, pull: pull)
+        return MapPresentation(viewport: viewPort, pinch: pinchMotion, pull: pull)
     }
 
     /// A pan and a display-link tick can arrive in the same run-loop turn. Layout

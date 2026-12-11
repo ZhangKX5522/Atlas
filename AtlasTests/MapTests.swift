@@ -99,7 +99,9 @@ final class MapTests: XCTestCase {
         XCTAssertGreaterThan(canvas.viewport.camera.center.x, 120)
         canvas.perform(.world)
         update(true, [], focus, reduced: true)
-        XCTAssertEqual(canvas.viewport.camera.zoom, 1)
+        XCTAssertEqual(canvas.viewport.camera.zoom, MapCameraLimits(size: canvas.bounds.size).minimumZoom)
+        XCTAssertEqual(canvas.viewport.chartBounds.height, canvas.bounds.height, accuracy: 1e-6)
+        XCTAssertEqual(canvas.viewport.camera.center.y, 0)
     }
 
     func testMapControlsAndBothChartPalettesInNativeWindow() async throws {
@@ -141,7 +143,19 @@ final class MapTests: XCTestCase {
             view.layoutSubtreeIfNeeded()
             target.displayIfNeeded()
             let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-            view.cacheDisplay(in: view.bounds, to: bitmap)
+            if let map = canvas(in: view) {
+                // AppKit's view cache skips retained layers below SwiftUI's hosting surface.
+                let root = try XCTUnwrap(map.layer)
+                let graphics = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: bitmap))
+                let context = graphics.cgContext
+                context.concatenate(context.ctm.inverted())
+                context.scaleBy(x: CGFloat(bitmap.pixelsWide) / map.bounds.width,
+                                y: CGFloat(bitmap.pixelsHigh) / map.bounds.height)
+                root.render(in: context)
+                context.flush()
+            } else {
+                view.cacheDisplay(in: view.bounds, to: bitmap)
+            }
             let bytes = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
             if let folder = ProcessInfo.processInfo.environment["ATLAS_SCREENSHOT_DIRECTORY"] {
                 let url = URL(fileURLWithPath: folder, isDirectory: true)
@@ -365,6 +379,8 @@ final class MapTests: XCTestCase {
         defer { canvas.shutdown(); window.close() }
         var changes: [String?] = []
         var legs: [Int] = []
+        var arrivals: [String?] = []
+        canvas.onArrival = { arrivals.append($0) }
         canvas.onPlayback = { changes.append($0) }
         canvas.onPlaybackLeg = { legs.append($0) }
         let request = AtlasMapRequest(action: .playRoute(route.id))
@@ -384,6 +400,7 @@ final class MapTests: XCTestCase {
         XCTAssertEqual(changes.count, 2)
         XCTAssertEqual(changes[0], route.id)
         XCTAssertEqual(legs, [1])
+        XCTAssertEqual(arrivals, [route.id])
         XCTAssertNil(changes.last ?? nil)
         let arrival = AtlasProjection.project(stops[2].coordinate)
         XCTAssertEqual(canvas.viewport.camera.center.x, arrival.x, accuracy: 0.00001)
@@ -391,6 +408,7 @@ final class MapTests: XCTestCase {
         canvas.perform(.world)
         update(AtlasMapRequest(action: .playRoute(route.id)), reduced: true)
         XCTAssertEqual(changes.count, 2, "Reduced Motion should complete the route synchronously")
+        XCTAssertEqual(arrivals, [route.id, nil, route.id])
         XCTAssertEqual(canvas.viewport.camera.center.x, arrival.x, accuracy: 0.00001)
     }
 }

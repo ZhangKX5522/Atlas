@@ -1,6 +1,6 @@
 # 工程架构
 
-Atlas 是单窗口的 SwiftUI 应用，部署目标为 macOS 14。地图将 AppKit 原生绘图表面嵌入 SwiftUI。Photos、地图服务或云账号均不是运行依赖。Xcode 工程自带资源与测试目标，无网络也可完成常规编译。
+Atlas 采用 SwiftUI，两份 Xcode 工程分别面向 macOS 14 和 iOS 17 及以上版本。Mac 采用单窗口与 AppKit 画布，iPhone 采用 UIKit 画布。两端随包提供地图、地名和测试资源。
 
 | 模块 | 职责 |
 | --- | --- |
@@ -22,7 +22,9 @@ Atlas 是单窗口的 SwiftUI 应用，部署目标为 macOS 14。地图将 AppK
 
 ## 线程与渲染
 
-不可变的地理目录可跨并发域读取。初次解码、搜索和照片重处理可离开主线程。SwiftUI 窗口与地图镜头在主 actor 更新。地图将粗略和详细几何分开，使用空间剔除和底图缓存避免每帧重画所有顶点。路线按有序站点预计算，显示层消费进度；地图操作和资料库写入相互独立。
+不可变的地理目录可跨并发域读取。初次解码、搜索和照片重处理可离开主线程。SwiftUI 窗口与地图镜头在主 actor 更新。地图的细节瓦片由独立的 `MapTileRenderer` actor 生成。底图、区域填色、文字与预计算的路线由两端共用的 Core Animation 图层管理，导出 PNG 时按固定画幅绘制。
+
+Mac 的 `MacMapInteraction` 把鼠标和触控板的增量事件转换为位移、缩放和速度，iPhone 由 UIKit 手势识别器提供这些值。两端使用 `Atlas/Map` 中同一套 `MapPanMotion`、`MapPinchMotion`、`MapCameraLimits` 和 `MapInks`。Mac 忽略系统追加的滚动惯性事件，以免松手后重复加速。两份测试目标也共用运动与边界测试。
 
 ## 版本与异常
 

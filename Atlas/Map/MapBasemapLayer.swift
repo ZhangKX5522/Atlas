@@ -1,9 +1,30 @@
+#if os(iOS)
 import UIKit
+typealias MapPlate = PhoneChartPlate
+typealias PhoneBasemapLayer = MapBasemapLayer
+#else
+import AppKit
+
+// The Mac print renderer keeps the original projected paths. Reuse them for
+// tiles and visit masks instead of retaining a second copy of every polygon.
+extension MapPlate {
+    var cities: [Feature] { prefectures }
+    func shape(of feature: Feature, part: Int, coarse: Bool) -> CGPath {
+        (coarse ? feature.coarse : feature.fine)[part].path
+    }
+}
+
+extension MapPlate.Feature {
+    var bounds: CGRect { primaryBounds }
+    var parts: LazyMapSequence<[MapPlate.Shape], CGRect> { fine.lazy.map(\.bounds) }
+    var coarseParts: LazyMapSequence<[MapPlate.Shape], CGRect> { coarse.lazy.map(\.bounds) }
+}
+#endif
 
 /// The camera moves two retained geographic layers. Only newly visible detail tiles
 /// require rasterization. Administrative ink sits above the independently moving visit fills.
 @MainActor
-final class PhoneBasemapLayer: NSObject {
+final class MapBasemapLayer: NSObject {
     let terrain = CALayer()
     let cityBorders = CALayer()
 
@@ -14,7 +35,7 @@ final class PhoneBasemapLayer: NSObject {
     private var overview: CGImage?
     private var catalogID: ObjectIdentifier?
     private var paper: Bool?
-    private var renderer: PhoneTileRenderer?
+    private var renderer: MapTileRenderer?
     private var palette: TilePalette?
     private var cityExtent = CGRect.null
     private var coverage: Coverage?
@@ -29,8 +50,10 @@ final class PhoneBasemapLayer: NSObject {
 
     override init() {
         super.init()
+        #if os(iOS)
         NotificationCenter.default.addObserver(self, selector: #selector(trimForMemoryPressure),
                                                name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+        #endif
         for layer in [terrainMap, bordersMap, overviews] { layer.anchorPoint = .zero }
         terrain.masksToBounds = true
         cityBorders.masksToBounds = true
@@ -39,7 +62,7 @@ final class PhoneBasemapLayer: NSObject {
         terrainMap.addSublayer(overviews)
     }
 
-    func update(plate: PhoneChartPlate, view: MapViewport, paper: Bool, displayScale: CGFloat) {
+    func update(plate: MapPlate, view: MapViewport, paper: Bool, displayScale: CGFloat) {
         guard view.size.width > 0, view.size.height > 0 else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -49,13 +72,17 @@ final class PhoneBasemapLayer: NSObject {
         if catalogID != id || self.paper != paper {
             suspend()
             if catalogID != id {
-                renderer = PhoneTileRenderer(countries: plate.countries, cities: plate.cities)
+                renderer = MapTileRenderer(countries: plate.countries, cities: plate.cities)
                 cityExtent = plate.cities.reduce(CGRect.null) { $0.union($1.bounds) }
                 catalogID = id
             }
             self.paper = paper
+            let ink = MapInks(paper: paper)
+            #if os(iOS)
             overview = plate.image(paper: paper)?.cgImage
-            let ink = PhoneChartInk(paper: paper)
+            #else
+            overview = plate.worldImage(ink)
+            #endif
             palette = TilePalette(sea: ink.sea.cgColor, land: ink.land.cgColor, border: ink.border.cgColor)
             terrain.backgroundColor = ink.sea.cgColor
             for copy in overviewCopies.values { copy.contents = overview }
@@ -92,6 +119,7 @@ final class PhoneBasemapLayer: NSObject {
         updateTiles(next)
     }
 
+    #if os(iOS)
     @objc private func trimForMemoryPressure() {
         // Tiles that are on screen stay attached, so a memory warning never blanks the map.
         let visible = Set(shown.keys.map(\.key))
@@ -102,6 +130,8 @@ final class PhoneBasemapLayer: NSObject {
         }
         if let renderer { Task { await renderer.discardPaths() } }
     }
+
+    #endif
 
     /// Release detail textures when the map is offscreen.
     func suspend() {
@@ -316,19 +346,25 @@ private struct TileImage: Sendable {
 
 /// All path construction and antialiased rasterization for static detail happen on a serial actor.
 /// Neither the gesture handler nor the display link waits for a tile.
-private actor PhoneTileRenderer {
+private actor MapTileRenderer {
     private enum RenderError: Error { case bitmapAllocation }
-    let countries, cities: [PhoneChartPlate.Feature]
+    let countries, cities: [MapPlate.Feature]
+    #if os(iOS)
     private let paths = NSCache<NSString, CGPath>()
+    #endif
     private let space = CGColorSpace(name: CGColorSpace.sRGB)!
 
-    init(countries: [PhoneChartPlate.Feature], cities: [PhoneChartPlate.Feature]) {
+    init(countries: [MapPlate.Feature], cities: [MapPlate.Feature]) {
         self.countries = countries
         self.cities = cities
+        #if os(iOS)
         paths.totalCostLimit = 20 * 1024 * 1024
+        #endif
     }
 
+    #if os(iOS)
     func discardPaths() { paths.removeAllObjects() }
+    #endif
 
     func render(_ key: TileKey, palette: TilePalette) -> TileImage? {
         let rect = key.rect, scale = CGFloat(key.pixels) / rect.width
@@ -345,7 +381,7 @@ private actor PhoneTileRenderer {
         }
     }
 
-    private func draw(_ features: [PhoneChartPlate.Feature], clip: CGRect, rect: CGRect, key: TileKey,
+    private func draw(_ features: [MapPlate.Feature], clip: CGRect, rect: CGRect, key: TileKey,
                       fill: CGColor?, palette: TilePalette) throws -> CGContext? {
         let scale = CGFloat(key.pixels) / rect.width
         let side = key.pixels + 2
@@ -373,15 +409,19 @@ private actor PhoneTileRenderer {
                     if let fill { cg.setFillColor(fill) }
                     context = cg
                 }
+                #if os(iOS)
                 let identifier = (feature.region.id + "/" + String(index)) as NSString
                 let path: CGPath
                 if let cached = paths.object(forKey: identifier) {
                     path = cached
                 } else {
                     let geometry = feature.region.polygons[index]
-                    path = PhoneChartPlate.projectedPath(geometry)
+                    path = MapPlate.projectedPath(geometry)
                     paths.setObject(path, forKey: identifier, cost: geometry.rings.reduce(0) { $0 + $1.count * 28 })
                 }
+                #else
+                let path = feature.fine[index].path
+                #endif
                 context?.addPath(path)
                 context?.drawPath(using: fill == nil ? .stroke : .eoFillStroke)
             }

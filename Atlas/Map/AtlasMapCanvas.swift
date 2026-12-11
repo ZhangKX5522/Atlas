@@ -22,10 +22,21 @@ final class AtlasMapCanvas: NSView {
     private var playingLeg = 0
     private var paper = false
     private var labelObstacles: [CGRect] = []
+    private var note: MapNote?
     private var differentiated = false
     private var textScale: CGFloat = 1
     private var reduced = false
-    private var camera = MapCamera()
+    private var storedCamera = MapCamera()
+    private var previousSize = CGSize.zero
+    private var limits: MapCameraLimits { MapCameraLimits(size: bounds.size) }
+    private var camera: MapCamera {
+        get { limits.constrained(storedCamera) }
+        set { storedCamera = limits.constrained(newValue) }
+    }
+    private var interaction = MacMapInteraction()
+    private var arrivalID: String? {
+        didSet { if oldValue != arrivalID { onArrival?(arrivalID) } }
+    }
     private var lastRequest: UUID?
     private var didOpen = false
     private var usesOpeningFrame = false
@@ -34,11 +45,11 @@ final class AtlasMapCanvas: NSView {
     private var arrivals: [String: Double] = [:]
     private var cameraFlight: MapCameraFlight?
     private var playback: (index: Int, start: Double)?
-    private var frameTimer: Timer?
+    private var clock: CADisplayLink?
     private var lastFrame = 0.0
-    private var interactUntil = -Double.infinity
     private var downPoint: CGPoint?
-    private var downCamera = MapCamera()
+    private var lastPoint = CGPoint.zero
+    private var caughtGlide = false
     private var dragged = false
     private var tracking: NSTrackingArea?
     private var pointer: CGPoint?
@@ -47,11 +58,16 @@ final class AtlasMapCanvas: NSView {
     var onPlayback: ((String?) -> Void)?
     var onPlaybackLeg: ((Int) -> Void)?
 
-    var viewport: MapViewport { MapViewport(size: bounds.size, camera: camera) }
+    var onArrival: ((String?) -> Void)?
+
+    var viewport: MapViewport { MapViewport(size: bounds.size, camera: camera, wrapsHorizontally: true) }
+    var presentation: MapPresentation { interaction.presentation(in: viewport, limits: limits) }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
         wantsLayer = true
+        liveLayers.attach(to: layer)
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
         setAccessibilityLabel("交互式世界地图")
@@ -63,7 +79,7 @@ final class AtlasMapCanvas: NSView {
 
     func update(catalog: GeoCatalog, visited: Set<String>, routes: [AtlasRoute], selection: String?,
                 paper: Bool, reduced: Bool, request: AtlasMapRequest?, isActive: Bool = true,
-                obstacles: [CGRect] = [], differentiated: Bool = false, textScale: CGFloat = 1) {
+                obstacles: [CGRect] = [], differentiated: Bool = false, textScale: CGFloat = 1, note: MapNote? = nil) {
         let resumed = !self.isActive && isActive
         if self.isActive != isActive {
             self.isActive = isActive
@@ -76,7 +92,6 @@ final class AtlasMapCanvas: NSView {
                 selectionStart = -.infinity
                 previousSelection = nil
                 hoverStart = -.infinity
-                interactUntil = -.infinity
                 pointer = nil
                 hovered = nil
                 downPoint = nil
@@ -86,17 +101,25 @@ final class AtlasMapCanvas: NSView {
         }
         guard isActive else { return }
         if resumed { needsDisplay = true }
-        if self.labelObstacles != obstacles || self.differentiated != differentiated || self.textScale != textScale {
+        if self.note != note || self.labelObstacles != obstacles || self.differentiated != differentiated || self.textScale != textScale {
+            self.note = note
             self.textScale = textScale
             self.labelObstacles = obstacles
             self.differentiated = differentiated
             needsDisplay = true
         }
         let newCatalog = plate?.catalog !== catalog
-        if newCatalog { plate = MapPlate(catalog: catalog); didOpen = false; needsDisplay = true }
+        if newCatalog {
+            interaction = MacMapInteraction()
+            plate = MapPlate(catalog: catalog)
+            didOpen = false
+            needsDisplay = true
+        }
         if self.reduced != reduced {
             self.reduced = reduced
             if reduced {
+                interaction = MacMapInteraction()
+                needsDisplay = true
                 arrivals.removeAll()
                 previousSelection = nil
                 layer?.removeAnimation(forKey: "atlas.map.palette")
@@ -127,6 +150,10 @@ final class AtlasMapCanvas: NSView {
             needsDisplay = true
         }
         if self.routes != routes {
+            if let id = arrivalID,
+               self.routes.first(where: { $0.id == id }) != routes.first(where: { $0.id == id }) {
+                clearArrival()
+            }
             if let playing = playback {
                 let route = drawings[playing.index].route
                 if let index = routes.firstIndex(where: { $0.id == route.id && $0.stops == route.stops }) {
@@ -145,6 +172,7 @@ final class AtlasMapCanvas: NSView {
             needsDisplay = true
         }
         if selected != selection {
+            clearArrival()
             previousSelection = reduced ? nil : selected
             selected = selection
             locatedStop = nil
@@ -180,8 +208,7 @@ final class AtlasMapCanvas: NSView {
         for (title, direction) in [("向西平移", CGPoint(x: -1, y: 0)), ("向东平移", CGPoint(x: 1, y: 0)),
                                    ("向北平移", CGPoint(x: 0, y: -1)), ("向南平移", CGPoint(x: 0, y: 1))] {
             append(title) { map in
-                map.stopPlayback()
-                map.usesOpeningFrame = false
+                map.takeControl(at: CACurrentMediaTime())
                 var target = map.camera
                 target.center.x += direction.x * map.viewport.extent.width * 0.25
                 target.center.y = min(AtlasProjection.polarY, max(-AtlasProjection.polarY,
@@ -217,6 +244,7 @@ final class AtlasMapCanvas: NSView {
     override func layout() {
         super.layout()
         guard isActive else { return }
+        updateViewport()
         openIfReady()
         if usesOpeningFrame { frameOpeningMap() }
         applyPendingAction()
@@ -229,20 +257,42 @@ final class AtlasMapCanvas: NSView {
         perform(action)
     }
 
+    private func updateViewport() {
+        let size = bounds.size
+        guard size.width > 30, size.height > 30, size != previousSize else { return }
+        let oldSize = previousSize
+        previousSize = size
+        interaction = MacMapInteraction()
+        downPoint = nil
+        dragged = false
+        guard didOpen, !usesOpeningFrame, oldSize.width > 0 else { return }
+        camera = limits.resized(storedCamera, from: oldSize)
+        if let flight = cameraFlight {
+            let now = CACurrentMediaTime()
+            let remaining = flight.start + flight.duration - now
+            let target = limits.resized(flight.to, from: oldSize)
+            if remaining > 0 {
+                cameraFlight = MapCameraFlight(from: camera, to: target, viewport: viewport,
+                                               start: now, duration: remaining)
+            } else {
+                camera = target
+                cameraFlight = nil
+            }
+        }
+    }
+
     private func openIfReady() {
         guard isActive, !didOpen, plate != nil, bounds.width > 30, bounds.height > 30 else { return }
+        updateViewport()
         didOpen = true
+        usesOpeningFrame = false
         if let target = plate?.fittedCamera(for: visitedIDs, size: bounds.size, current: camera.center) { camera = target }
         else { usesOpeningFrame = true; frameOpeningMap() }
         if !reduced { introStart = CACurrentMediaTime(); animate() }
     }
 
     private func frameOpeningMap() {
-        // The opening plate reaches every edge; the world command still fits the entire projection.
-        let scale = max(bounds.width / 360, bounds.height / (2 * AtlasProjection.polarY))
-        camera.zoom = max(1, scale / viewport.baseScale)
-        let halfHeight = bounds.height / (2 * max(0.01, scale))
-        camera.center = CGPoint(x: (360 - min(360, bounds.width / scale)) * 0.19, y: -min(13, max(0, AtlasProjection.polarY - halfHeight)))
+        camera = viewport.openingCamera
     }
 
     override func updateTrackingAreas() {
@@ -265,8 +315,11 @@ final class AtlasMapCanvas: NSView {
     }
 
     func shutdown() {
-        frameTimer?.invalidate()
-        frameTimer = nil
+        clock?.invalidate()
+        clock = nil
+        interaction = MacMapInteraction()
+        liveLayers.suspend()
+        clearArrival()
         cameraFlight = nil
         layer?.removeAnimation(forKey: "atlas.map.palette")
         stopPlayback()
@@ -275,18 +328,27 @@ final class AtlasMapCanvas: NSView {
     private func animate() {
         guard isActive else { return }
         needsDisplay = true
-        guard frameTimer == nil else { return }
+        guard clock == nil else { return }
         lastFrame = CACurrentMediaTime()
-        let timer = Timer(timeInterval: 1 / 60, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
-        timer.tolerance = 0.002
-        RunLoop.main.add(timer, forMode: .common)
-        frameTimer = timer
+        // Let AppKit follow the window across screens and their refresh rates.
+        // An offscreen host can also request a timed camera move before showing.
+        let link: CADisplayLink
+        if window?.isVisible != true, let screen = window?.screen ?? NSScreen.main {
+            link = screen.displayLink(target: self, selector: #selector(tick(_:)))
+        } else {
+            link = displayLink(target: self, selector: #selector(tick(_:)))
+        }
+        link.add(to: .main, forMode: .common)
+        clock = link
     }
 
-    @objc private func tick() {
-        let now = CACurrentMediaTime()
-        let delta = min(0.15, now - lastFrame)
+    @objc private func tick(_ link: CADisplayLink) {
+        let now = link.targetTimestamp
+        let delta = min(0.1, max(0.001, now - lastFrame))
         lastFrame = now
+        if interaction.needsFrame {
+            camera = interaction.advance(to: link.timestamp, camera: camera, limits: limits)
+        }
         if let flight = cameraFlight {
             let t = max(0, min(1, (now - flight.start) / flight.duration))
             camera = flight.position(at: t)
@@ -302,50 +364,49 @@ final class AtlasMapCanvas: NSView {
                 }
                 let leg = drawing.legs[progress.leg]
                 let head = leg.point(at: progress.fraction)
-                let desiredZoom = guideZoom(for: leg)
+                let desiredZoom = viewport.guideZoom(for: leg)
                 // Ease the camera into the final arrival and let short stops breathe.
                 let blend = 1 - exp(-delta * 5)
-                camera.center.x += (AtlasProjection.nearestLongitude(head.x, to: camera.center.x) - camera.center.x) * blend
-                camera.center.y += (head.y - camera.center.y) * blend
-                camera.zoom += (desiredZoom - camera.zoom) * blend
+                var follow = camera
+                follow.center.x += (AtlasProjection.nearestLongitude(head.x, to: follow.center.x) - follow.center.x) * blend
+                follow.center.y += (head.y - follow.center.y) * blend
+                follow.zoom += (desiredZoom - follow.zoom) * blend
+                camera = follow
             }
             if time >= drawing.duration {
-                locatedStop = drawing.route.stops.last
-                if let end = drawing.legs.last?.points.last {
-                    camera.center = CGPoint(x: AtlasProjection.nearestLongitude(end.x, to: camera.center.x), y: end.y)
-                }
+                finishImmediately(drawing)
                 stopPlayback()
             }
         }
         arrivals = arrivals.filter { now - $0.value < 0.85 }
         if now - selectionStart >= 0.32 { previousSelection = nil }
         needsDisplay = true
-        if playback == nil && cameraFlight == nil && arrivals.isEmpty && now >= interactUntil &&
+        if playback == nil && cameraFlight == nil && arrivals.isEmpty && !interaction.needsFrame &&
             (reduced || (now - introStart >= 0.7 && now - selectionStart >= 0.35 && now - hoverStart >= 0.14)) {
-            frameTimer?.invalidate()
-            frameTimer = nil
+            clock?.invalidate()
+            clock = nil
         }
     }
 
     func perform(_ action: AtlasMapRequest.Action) {
         guard isActive, let plate else { return }
-        switch action {
-        case .exportPNG, .stop: break
-        default: usesOpeningFrame = false
+        if case .exportPNG(let scope) = action {
+            DispatchQueue.main.async { [weak self] in self?.exportMap(scope) }
+            return
         }
-        switch action {
-        case .world, .fitVisited, .focus, .playRoute, .locate:
-            locatedStop = nil
-            hovered = nil
-        default: break
-        }
+        interaction = MacMapInteraction()
+        downPoint = nil
+        dragged = false
+        clearArrival()
+        hovered = nil
+        if action != .stop { usesOpeningFrame = false }
         switch action {
         case .locate(let stop):
             stopPlayback()
             locatedStop = stop
             let p = AtlasProjection.project(stop.coordinate)
             fly(to: MapCamera(center: CGPoint(x: AtlasProjection.nearestLongitude(p.x, to: camera.center.x), y: p.y),
-                              zoom: max(22, min(80, camera.zoom))))
+                              zoom: max(32, min(95, camera.zoom))))
         case .world:
             stopPlayback()
             fly(to: MapCamera(center: CGPoint(x: AtlasProjection.nearestLongitude(0, to: camera.center.x), y: 0), zoom: 1))
@@ -366,10 +427,10 @@ final class AtlasMapCanvas: NSView {
             if reduced { stopPlayback(); finishImmediately(drawing); return }
             guard let firstLeg = drawing.legs.first, let start = firstLeg.points.first else { return }
             playingLeg = 0
-            playback = (index, CACurrentMediaTime() + 0.65)
+            playback = (index, CACurrentMediaTime() + 0.60)
             onPlayback?(id)
             fly(to: MapCamera(center: CGPoint(x: AtlasProjection.nearestLongitude(start.x, to: camera.center.x), y: start.y),
-                              zoom: guideZoom(for: firstLeg)), duration: 0.65)
+                              zoom: viewport.guideZoom(for: firstLeg)), duration: 0.60)
         case .stop:
             stopPlayback()
             cameraFlight = nil
@@ -377,24 +438,24 @@ final class AtlasMapCanvas: NSView {
         case .zoomIn, .zoomOut:
             stopPlayback()
             var target = cameraFlight?.to ?? camera
-            target.zoom = min(360, max(0.85, target.zoom * (action == .zoomIn ? 1.65 : 1 / 1.65)))
-            fly(to: target, duration: 0.26)
-        case .exportPNG(let scope):
-            DispatchQueue.main.async { [weak self] in self?.exportMap(scope) }
+            target.zoom *= action == .zoomIn ? 1.65 : 1 / 1.65
+            fly(to: target, duration: 0.28)
+        case .exportPNG: break
         }
     }
 
-    private func guideZoom(for leg: AtlasRouteLeg) -> Double {
-        let degrees = max(leg.bounds.width, leg.bounds.height * bounds.width / max(1, bounds.height))
-        return min(38, max(1.7, (bounds.width / viewport.baseScale) / max(12, degrees) * 0.82))
+    private func clearArrival() {
+        arrivalID = nil
+        locatedStop = nil
     }
 
     private func finishImmediately(_ drawing: AtlasRouteDrawing) {
         guard let last = drawing.legs.last, let point = last.points.last else { return }
         locatedStop = drawing.route.stops.last
+        arrivalID = drawing.route.id
         cameraFlight = nil
         camera = MapCamera(center: CGPoint(x: AtlasProjection.nearestLongitude(point.x, to: camera.center.x), y: point.y),
-                           zoom: guideZoom(for: last))
+                           zoom: viewport.guideZoom(for: last))
         needsDisplay = true
     }
 
@@ -402,7 +463,8 @@ final class AtlasMapCanvas: NSView {
         if playback != nil { playback = nil; onPlayback?(nil) }
     }
 
-    private func fly(to target: MapCamera, duration: Double? = nil) {
+    private func fly(to proposal: MapCamera, duration: Double? = nil) {
+        let target = limits.constrained(proposal)
         if reduced { camera = target; cameraFlight = nil; needsDisplay = true; return }
         let view = viewport
         let destination = view.nearestScreen(target.center)
@@ -414,11 +476,78 @@ final class AtlasMapCanvas: NSView {
         animate()
     }
 
+    private let liveLayers = MacMapLayers()
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        guard isActive, let layer, let plate, bounds.width > 0, bounds.height > 0 else { return }
+        let now = CACurrentMediaTime()
+        let fades = reduced ? [:] : arrivals.mapValues { start in
+            1 - pow(1 - min(1, max(0, (now - start) / 0.85)), 3)
+        }
+        let active = playback.map { drawings[$0.index] }
+        let progress = playback.flatMap { p in active?.position(at: max(0, now - p.start)) }
+        var priority: [AtlasRouteStop] = []
+        if let locatedStop { priority.append(locatedStop) }
+        if let selected, let region = plate.features[selected]?.region {
+            priority.append(AtlasRouteStop(name: region.name, latitude: region.center.latitude,
+                                          longitude: region.center.longitude))
+        }
+        if let active, let progress {
+            priority += [active.route.stops[progress.leg + 1], active.route.stops[progress.leg]]
+        } else if drawings.count == 1, let first = drawings.first?.route.stops.first,
+                  let last = drawings.first?.route.stops.last {
+            priority += [first, last]
+        }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        liveLayers.attach(to: layer)
+        liveLayers.update(plate: plate, geometry: presentation, viewport: viewport, inks: MapInks(paper: paper),
+                          visited: visitedIDs, fills: fades, differentiated: differentiated,
+                          selected: selected, previous: previousSelection,
+                          selectionAmount: reduced ? 1 : min(1, max(0, (now - selectionStart) / 0.32)),
+                          hovered: hovered, hoverAmount: reduced ? 1 : min(1, max(0, (now - hoverStart) / 0.14)),
+                          hint: hoverHint, routes: routes, drawings: drawings, playing: active?.route.id,
+                          progress: progress, priority: priority, obstacles: labelObstacles, note: note, textScale: textScale,
+                          displayScale: window?.backingScaleFactor ?? layer.contentsScale, time: now,
+                          opening: reduced ? 0 : 0.8 * pow(max(0, 1 - (now - introStart) / 0.65), 2))
+    }
+
+    /// AppKit can request an immediate offscreen snapshot before the asynchronous
+    /// detail tiles have arrived. Use the original geometry at the requested resolution.
+    override func cacheDisplay(in rect: NSRect, to bitmap: NSBitmapImageRep) {
+        guard isActive, rect == bounds, !rect.isEmpty, let graphics = NSGraphicsContext(bitmapImageRep: bitmap) else {
+            super.cacheDisplay(in: rect, to: bitmap)
+            return
+        }
+        let ctx = graphics.cgContext
+        NSGraphicsContext.saveGraphicsState()
+        ctx.saveGState()
+        defer {
+            ctx.restoreGState()
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        ctx.concatenate(ctx.ctm.inverted())
+        ctx.translateBy(x: 0, y: CGFloat(bitmap.pixelsHigh))
+        ctx.scaleBy(x: CGFloat(bitmap.pixelsWide) / rect.width, y: -CGFloat(bitmap.pixelsHigh) / rect.height)
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
+        draw(rect)
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard isActive, let ctx = NSGraphicsContext.current?.cgContext else { return }
         let inks = MapInks(paper: paper)
         guard let plate else { inks.ocean.setFill(); bounds.fill(); return }
-        drawChart(in: ctx, plate: plate, view: viewport, inks: inks, export: nil)
+        let geometry = presentation
+        ctx.saveGState()
+        ctx.translateBy(x: bounds.midX, y: bounds.midY)
+        ctx.concatenate(geometry.transform)
+        ctx.translateBy(x: -geometry.view.size.width / 2, y: -geometry.view.size.height / 2)
+        drawChart(in: ctx, plate: plate, view: geometry.view, inks: inks, export: nil)
+        ctx.restoreGState()
     }
 
     /// A print uses only persistent content and its own projected viewport.
@@ -447,7 +576,7 @@ final class AtlasMapCanvas: NSView {
         plate.drawSurface(in: ctx, view: view, inks: inks, visited: visitedIDs, selection: selected,
                           previousSelection: isLive ? previousSelection : nil, hovered: isLive ? hovered : nil,
                           fillAmounts: amounts, selectionAmount: selectionAmount, hoverAmount: hoverAmount, striped: differentiated,
-                          moving: isLive && (cameraFlight != nil || playback != nil || dragged || now < interactUntil),
+                          moving: false,
                           export: export)
         let footer = CGRect(x: 12, y: bounds.height - 41, width: visitedIDs.isEmpty ? 135 : 207, height: 32)
         let north = CGRect(x: bounds.width - 58, y: bounds.height - 70, width: 36, height: 54)
@@ -488,10 +617,10 @@ final class AtlasMapCanvas: NSView {
         ctx.restoreGState()
         if !obstacles.contains(where: { $0.intersects(north) }) { MapMarginalia.compass(ctx, view, inks) }
         MapMarginalia.scale(ctx, view, inks, visited: !visitedIDs.isEmpty, hatching: differentiated)
-        if isLive, playback == nil, let hovered, let pointer, let feature = plate.features[hovered] {
+        if isLive, let (name, frame) = hoverHint {
             ctx.saveGState()
             ctx.setAlpha(hoverAmount)
-            drawHover(feature.region.name, at: pointer, inks: inks, in: ctx)
+            MapMarginalia.hover(name, in: frame, inks: inks, context: ctx)
             ctx.restoreGState()
         }
         if !reduced && isLive {
@@ -502,35 +631,37 @@ final class AtlasMapCanvas: NSView {
         ctx.restoreGState()
     }
 
-    private func drawHover(_ name: String, at point: CGPoint, inks: MapInks, in ctx: CGContext) {
-        guard point.y < bounds.height - 34 else { return }
+    private var hoverHint: (String, CGRect)? {
+        guard playback == nil, let hovered, let point = pointer, point.y < bounds.height - 34,
+              let feature = plate?.features[hovered] else { return nil }
         let font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
-        let size = (name as NSString).size(withAttributes: [.font: font])
+        let size = (feature.region.name as NSString).size(withAttributes: [.font: font])
         let width = size.width + 18
         let sizeOfLabel = CGSize(width: min(width, 200), height: 23)
         var space = MapLettering(size: bounds.size, surfaces: labelObstacles)
         guard let box = space.reserve(sizeOfLabel, centers: [
             CGPoint(x: point.x + sizeOfLabel.width/2 + 12, y: point.y + 20),
             CGPoint(x: point.x - sizeOfLabel.width/2 - 12, y: point.y + 20),
-            CGPoint(x: point.x, y: point.y - 22)]) else { return }
-        ctx.setFillColor(inks.ocean.withAlphaComponent(0.94).cgColor)
-        ctx.setStrokeColor(inks.text.withAlphaComponent(0.32).cgColor)
-        ctx.setLineWidth(0.65)
-        ctx.addPath(CGPath(roundedRect: box, cornerWidth: 9, cornerHeight: 9, transform: nil))
-        ctx.drawPath(using: .fillStroke)
-        _ = MapMarginalia.text(name, at: CGPoint(x: box.midX,y: box.midY), font: font, color: inks.text)
+            CGPoint(x: point.x, y: point.y - 22)]) else { return nil }
+        return (feature.region.name, box)
     }
 
     private func hit(at point: CGPoint) -> String? {
-        guard viewport.chartBounds.contains(point), let coordinate = AtlasProjection.unproject(viewport.world(point)) else { return nil }
-        return plate?.catalog.region(at: coordinate, includingPrefectures: camera.zoom >= 4.3)?.id
+        let geometry = presentation
+        let offset = CGPoint(x: point.x - bounds.midX, y: point.y - bounds.midY)
+            .applying(geometry.transform.inverted())
+        let view = geometry.view
+        let local = CGPoint(x: offset.x + view.size.width / 2, y: offset.y + view.size.height / 2)
+        guard view.chartBounds.contains(local), let coordinate = AtlasProjection.unproject(view.world(local)) else { return nil }
+        return plate?.catalog.region(at: coordinate, includingPrefectures: view.scale >= 12)?.id
     }
 
     override func mouseMoved(with event: NSEvent) {
         guard isActive else { super.mouseMoved(with: event); return }
-        let p = convert(event.locationInWindow, from: nil)
-        pointer = p
-        let id = hit(at: p)
+        guard !interaction.isGliding, interaction.source == nil, cameraFlight == nil, playback == nil else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        pointer = point
+        let id = hit(at: point)
         if id != hovered {
             hovered = id
             hoverStart = CACurrentMediaTime()
@@ -545,110 +676,156 @@ final class AtlasMapCanvas: NSView {
         if isActive { needsDisplay = true }
     }
 
+    private func takeControl(at time: TimeInterval) {
+        interaction.interrupt(at: time)
+        usesOpeningFrame = false
+        stopPlayback()
+        clearArrival()
+        cameraFlight = nil
+        hovered = nil
+        needsDisplay = true
+        if interaction.needsFrame { animate() }
+    }
+
     override func mouseDown(with event: NSEvent) {
         guard isActive else { super.mouseDown(with: event); return }
         window?.makeFirstResponder(self)
-        stopPlayback()
-        cameraFlight = nil
-        downPoint = convert(event.locationInWindow, from: nil)
-        downCamera = camera
+        caughtGlide = interaction.isGliding
+        let time = event.timestamp
+        takeControl(at: time)
+        let point = convert(event.locationInWindow, from: nil)
+        lastPoint = point
+        downPoint = point
         dragged = false
+        interaction.begin(.mouse, anchor: point, at: time)
+    }
+
+    private func dragMouse(to point: CGPoint, at time: TimeInterval) {
+        guard let downPoint, interaction.source == .mouse else { return }
+        if !dragged {
+            guard hypot(point.x - downPoint.x, point.y - downPoint.y) >= 3 else { return }
+            dragged = true
+            NSCursor.closedHand.set()
+        }
+        let delta = CGPoint(x: point.x - lastPoint.x, y: point.y - lastPoint.y)
+        lastPoint = point
+        camera = interaction.translate(by: delta, at: time, camera: camera, limits: limits, reduced: reduced)
+        needsDisplay = true
+        if interaction.needsFrame { animate() }
     }
 
     override func mouseDragged(with event: NSEvent) {
         guard isActive else { super.mouseDragged(with: event); return }
-        guard let downPoint else { return }
-        let point = convert(event.locationInWindow, from: nil)
-        let dx = point.x - downPoint.x, dy = point.y - downPoint.y
-        if !dragged && hypot(dx,dy) < 3 { return }
-        dragged = true
-        usesOpeningFrame = false
-        hovered = nil
-        NSCursor.closedHand.set()
-        camera.center.x = downCamera.center.x - dx / viewport.scale
-        camera.center.y = downCamera.center.y - dy / viewport.scale
-        clampCamera()
-        needsDisplay = true
+        dragMouse(to: convert(event.locationInWindow, from: nil), at: event.timestamp)
     }
 
     override func mouseUp(with event: NSEvent) {
         guard isActive else { super.mouseUp(with: event); return }
-        defer { downPoint = nil; dragged = false; needsDisplay = true; NSCursor.openHand.set() }
-        guard !dragged else { return }
+        defer {
+            downPoint = nil
+            dragged = false
+            needsDisplay = true
+            NSCursor.openHand.set()
+        }
+        guard interaction.source == .mouse else { return }
         let point = convert(event.locationInWindow, from: nil)
+        dragMouse(to: point, at: event.timestamp)
+        interaction.end(at: event.timestamp, camera: camera, limits: limits, reduced: reduced)
+        if interaction.needsFrame { animate() }
+        guard !dragged && !caughtGlide else { return }
         let id = hit(at: point)
-        locatedStop = nil
-        needsDisplay = true
         onSelection?(id)
         if event.clickCount == 2 {
             if let id { perform(.focus(id)) }
-            else { zoom(at: point, by: 1.8) }
+            else { zoom(at: point, by: 2) }
         }
     }
 
     override func magnify(with event: NSEvent) {
         guard isActive else { super.magnify(with: event); return }
-        zoom(at: convert(event.locationInWindow, from: nil), by: exp(event.magnification))
+        let delta = log1p(max(-0.98, event.magnification))
+        receiveGesture(.pinch, phase: event.phase, delta: CGPoint(x: 0, y: delta),
+                       anchor: convert(event.locationInWindow, from: nil), at: event.timestamp)
     }
 
     override func scrollWheel(with event: NSEvent) {
         guard isActive else { super.scrollWheel(with: event); return }
-        usesOpeningFrame = false
-        interactUntil = CACurrentMediaTime() + 0.12
-        animate()
-        stopPlayback()
-        cameraFlight = nil
-        hovered = nil
-        if !event.hasPreciseScrollingDeltas || event.modifierFlags.contains(.command) {
-            zoom(at: convert(event.locationInWindow, from: nil),
-                 by: exp(max(-1, min(1, Double(event.scrollingDeltaY) * (event.hasPreciseScrollingDeltas ? 0.014 : 0.12)))))
+        // AppKit delivers an additional synthetic stream after a lift. Our
+        // physical release already uses the final direct touch velocity.
+        guard event.momentumPhase.isEmpty else { return }
+        let anchor = convert(event.locationInWindow, from: nil)
+        let precise = event.hasPreciseScrollingDeltas
+        let zooming = !precise || event.modifierFlags.contains(.command)
+        let source: MacMapInteraction.Source = !precise ? .wheel : (zooming ? .pinch : .trackpad)
+        let delta: CGPoint
+        if zooming {
+            let step = event.scrollingDeltaY * (precise ? 0.014 : 0.12)
+            delta = CGPoint(x: 0, y: max(-1, min(1, step)))
         } else {
-            camera.center.x -= event.scrollingDeltaX / viewport.scale
-            camera.center.y -= event.scrollingDeltaY / viewport.scale
-            clampCamera()
-            needsDisplay = true
+            delta = CGPoint(x: event.scrollingDeltaX, y: event.scrollingDeltaY)
         }
+        receiveGesture(source, phase: event.phase, delta: delta, anchor: anchor, at: event.timestamp)
+    }
+
+    /// Magnification and scrolling can end in either order. Only the stream
+    /// that currently owns the camera may finish it or impart velocity.
+    func receiveGesture(_ input: MacMapInteraction.Source, phase: NSEvent.Phase, delta: CGPoint,
+                        anchor: CGPoint, at time: TimeInterval) {
+        guard isActive, delta.x.isFinite, delta.y.isFinite, anchor.x.isFinite, anchor.y.isFinite else { return }
+        if phase.contains(.cancelled) {
+            guard interaction.source == input else { return }
+            interaction.interrupt(at: time)
+        } else {
+            let ended = phase.contains(.ended)
+            if ended && interaction.source != input { return }
+            if phase.contains(.mayBegin) && delta == .zero {
+                if interaction.isGliding { takeControl(at: time) }
+                return
+            }
+            // Each wheel notch zooms under the current pointer. A change in
+            // pointer position between notches is not a two-finger pan.
+            if input == .wheel || phase.contains(.began) || interaction.source != input {
+                guard phase.contains(.began) || delta != .zero else { return }
+                takeControl(at: time)
+                interaction.begin(input, anchor: anchor, at: time)
+            }
+            if input == .trackpad {
+                camera = interaction.translate(by: delta, at: time, camera: camera, limits: limits, reduced: reduced)
+            } else if !ended || delta.y != 0 {
+                camera = interaction.magnify(by: delta.y, anchor: anchor, at: time,
+                                             camera: camera, limits: limits, reduced: reduced)
+            }
+            if ended {
+                interaction.end(at: time, camera: camera, limits: limits, reduced: reduced)
+            } else if phase.isEmpty {
+                interaction.endAfterQuietPeriod(at: time)
+            }
+        }
+        needsDisplay = true
+        if interaction.needsFrame { animate() }
     }
 
     private func zoom(at point: CGPoint, by factor: Double) {
-        usesOpeningFrame = false
-        interactUntil = CACurrentMediaTime() + 0.12
-        animate()
-        stopPlayback()
-        cameraFlight = nil
-        hovered = nil
-        let before = viewport.world(point)
-        camera.zoom = min(360, max(0.85, camera.zoom * factor))
-        let after = viewport.world(point)
-        camera.center.x += before.x-after.x
-        camera.center.y += before.y-after.y
-        clampCamera()
-        needsDisplay = true
-    }
-
-    private func clampCamera() {
-        camera.center.x = AtlasProjection.normalizedLongitude(camera.center.x)
-        camera.center.y = min(AtlasProjection.polarY, max(-AtlasProjection.polarY,camera.center.y))
+        takeControl(at: CACurrentMediaTime())
+        fly(to: limits.zoomed(camera, to: camera.zoom * factor, from: point, to: point), duration: 0.28)
     }
 
     override func keyDown(with event: NSEvent) {
         guard isActive else { super.keyDown(with: event); return }
-        usesOpeningFrame = false
-        let stride = 68 / viewport.scale
+        let delta: CGPoint
         switch event.keyCode {
-        case 123: camera.center.x -= stride
-        case 124: camera.center.x += stride
-        case 125: camera.center.y += stride
-        case 126: camera.center.y -= stride
+        case 123: delta = CGPoint(x: 68, y: 0)
+        case 124: delta = CGPoint(x: -68, y: 0)
+        case 125: delta = CGPoint(x: 0, y: -68)
+        case 126: delta = CGPoint(x: 0, y: 68)
         case 24, 69: perform(.zoomIn); return
         case 27, 78: perform(.zoomOut); return
         case 29, 82: perform(.world); return
         case 53: perform(.stop); onSelection?(nil); return
         default: super.keyDown(with: event); return
         }
-        stopPlayback()
-        cameraFlight = nil
-        clampCamera()
+        takeControl(at: event.timestamp)
+        camera = limits.panned(camera, by: delta)
         needsDisplay = true
     }
 

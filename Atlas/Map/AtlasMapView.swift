@@ -28,6 +28,17 @@ extension View {
     }
 }
 
+extension MapInks {
+    var glassTint: Color { Color(nsColor: ocean).opacity(paper ? 0.14 : 0.24) }
+}
+
+struct MapRouteStory: Equatable {
+    let title: String
+    let from: String
+    let to: String
+    let arrived: Bool
+}
+
 struct AtlasMapView: View {
     let catalog: GeoCatalog
     let visitedIDs: Set<String>
@@ -37,30 +48,45 @@ struct AtlasMapView: View {
     var reduceMotion = false
     var isActive = true
     var labelObstacles: [CGRect] = []
+    var noteFrame: CGRect?
+    var onStory: ((MapRouteStory?) -> Void)?
     @State private var controlFrames: [String: CGRect] = [:]
 
     @ScaledMetric(relativeTo: .callout) private var labelPointSize: CGFloat = 11.5
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.atlasMotion) private var motion
     @AppStorage("atlas.map.paper") private var paper = false
     @State private var localRequest: AtlasMapRequest?
     @State private var playing: String?
+    @State private var arrival: String?
     @State private var leg = 0
     @State private var showsAppearance = false
     @State private var showsRoutes = false
 
+    private var glassTint: Color { MapInks(paper: paper).glassTint }
     private var playable: [AtlasRoute] { routes.filter { $0.stops.count > 1 } }
     private var activeRoute: AtlasRoute? { playing.flatMap { id in routes.first { $0.id == id } } }
     private var reduced: Bool { reduceMotion || systemReduceMotion || motion.reduced }
+
+    private var story: MapRouteStory? {
+        guard let id = arrival ?? playing, let route = routes.first(where: { $0.id == id }),
+              route.stops.count >= 2 else { return nil }
+        let index = arrival == nil ? min(leg, route.stops.count - 2) : route.stops.count - 2
+        return MapRouteStory(title: route.title, from: route.stops[index].name,
+                             to: route.stops[index + 1].name, arrived: arrival != nil)
+    }
 
     var body: some View {
         CanvasBridge(catalog: catalog, visitedIDs: visitedIDs, routes: routes, selection: $selection,
                      paper: paper, reduced: reduced, isActive: isActive, request: localRequest,
                      obstacles: Array(controlFrames.values) + labelObstacles,
+                     note: noteFrame.map { MapNote(frame: $0, strong: reduceTransparency || contrast == .increased) },
                      differentiated: differentiate || contrast == .increased, textScale: max(1, labelPointSize / 11.5),
-                     onPlayback: { playing = $0; leg = 0 }, onLeg: { leg = $0 })
+                     onPlayback: { playing = $0; leg = 0 }, onLeg: { leg = $0 },
+                     onArrival: { arrival = $0 })
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .trailing) {
                 VStack(alignment: .trailing, spacing: 9) {
@@ -69,7 +95,7 @@ struct AtlasMapView: View {
                         separator
                         control("minus", "缩小地图", id: "map.zoomOut") { send(.zoomOut) }
                     }
-                    .padding(3).atlasGlass(radius: 20)
+                    .padding(3).atlasGlass(radius: 20, tint: glassTint)
                     .atlasMapObstacle("map.zoom")
                     VStack(spacing: 0) {
                         control("globe.asia.australia", "查看世界全图", id: "map.world") { send(.world) }
@@ -84,7 +110,7 @@ struct AtlasMapView: View {
                             MapAppearancePicker(paper: $paper, dismiss: { showsAppearance = false })
                         }
                     }
-                    .padding(3).atlasGlass(radius: 20)
+                    .padding(3).atlasGlass(radius: 20, tint: glassTint)
                     .atlasMapObstacle("map.geography")
                     if !playable.isEmpty {
                         replayControls
@@ -101,9 +127,15 @@ struct AtlasMapView: View {
             .coordinateSpace(name: AtlasMapSpace.name)
             .onPreferenceChange(MapObstacleFrames.self) { controlFrames = $0 }
             .clipped()
+            .onChange(of: story) { _, new in onStory?(new) }
             .onChange(of: request, initial: true) { _, new in localRequest = new }
             .onChange(of: isActive) { _, active in
-                if !active { showsAppearance = false; showsRoutes = false }
+                if !active {
+                    showsAppearance = false
+                    showsRoutes = false
+                    arrival = nil
+                    playing = nil
+                }
             }
     }
 
@@ -112,17 +144,23 @@ struct AtlasMapView: View {
             let index = min(leg, route.stops.count - 2)
             HStack(spacing: 4) {
                 VStack(alignment: .leading, spacing: 3) {
+                    let total = route.stops.count - 1
                     HStack(spacing: 5) {
                         Image(systemName: "point.topleft.down.to.point.bottomright.curvepath").accessibilityHidden(true)
-                        Text("\(index + 1) / \(route.stops.count - 1)").monospacedDigit()
+                        Text("航段 \(index + 1) / \(total)").monospacedDigit()
                             .contentTransition(reduced ? .identity : .numericText())
-                    }.font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(route.stops[index].name + " → " + route.stops[index + 1].name)
-                        .font(.callout.weight(.semibold)).lineLimit(2)
-                        .id(index).transition(.opacity)
+                    }.font(.caption.weight(.semibold))
+                    if onStory == nil {
+                        Text(route.stops[index].name + " → " + route.stops[index + 1].name)
+                            .font(.callout.weight(.semibold)).lineLimit(2)
+                            .id(index).transition(.opacity)
+                    } else {
+                        // The map margin carries the place names. The rail follows the current leg.
+                        legStrip(index: index, count: total)
+                    }
                 }
                 .padding(.vertical, 4).padding(.leading, 10)
-                .frame(maxWidth: 156, alignment: .leading)
+                .frame(width: onStory == nil ? 156 : 107, alignment: .leading)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(route.title + "，第\(index + 1)段，共\(route.stops.count - 1)段，从"
                                     + route.stops[index].name + "到" + route.stops[index + 1].name)
@@ -130,7 +168,7 @@ struct AtlasMapView: View {
             }
             .animation(reduced ? nil : motion.reveal, value: leg)
             .padding(3)
-            .atlasGlass(radius: 20)
+            .atlasGlass(radius: 20, tint: glassTint)
         } else {
             Button {
                 if playable.count == 1, let route = playable.first { send(.playRoute(route.id)) }
@@ -145,7 +183,7 @@ struct AtlasMapView: View {
             .accessibilityLabel("回放旅行路线")
             .help("回放旅行路线")
             .padding(3)
-            .atlasGlass(radius: 20, interactive: true)
+            .atlasGlass(radius: 20, tint: glassTint, interactive: true)
             .popover(isPresented: $showsRoutes, arrowEdge: .leading) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("回放路线").font(.headline).padding(.horizontal, 9)
@@ -173,6 +211,18 @@ struct AtlasMapView: View {
                 .padding(12).frame(width: 240)
             }
         }
+    }
+
+    private func legStrip(index: Int, count: Int) -> some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let length = width / CGFloat(count)
+            let gap = min(3, length / 4)
+            Capsule().fill(.primary.opacity(0.22))
+            Capsule().fill(.primary)
+                .frame(width: max(3, length - gap))
+                .offset(x: min(length * CGFloat(index), width - 3))
+        }.frame(height: 3).accessibilityHidden(true)
     }
 
     private var separator: some View {
@@ -288,19 +338,22 @@ private struct CanvasBridge: NSViewRepresentable {
     let isActive: Bool
     let request: AtlasMapRequest?
     let obstacles: [CGRect]
+    let note: MapNote?
     let differentiated: Bool
     let textScale: CGFloat
     let onPlayback: (String?) -> Void
     let onLeg: (Int) -> Void
+    let onArrival: (String?) -> Void
 
     func makeNSView(context: Context) -> AtlasMapCanvas { AtlasMapCanvas(frame: .zero) }
     func updateNSView(_ view: AtlasMapCanvas, context: Context) {
         view.onSelection = { id in selection = id }
         view.onPlayback = { id in DispatchQueue.main.async { onPlayback(id) } }
         view.onPlaybackLeg = { index in DispatchQueue.main.async { onLeg(index) } }
+        view.onArrival = { id in DispatchQueue.main.async { onArrival(id) } }
         view.update(catalog: catalog, visited: visitedIDs, routes: routes, selection: selection,
                     paper: paper, reduced: reduced, request: request, isActive: isActive,
-                    obstacles: obstacles, differentiated: differentiated, textScale: textScale)
+                    obstacles: obstacles, differentiated: differentiated, textScale: textScale, note: note)
     }
     static func dismantleNSView(_ view: AtlasMapCanvas, coordinator: ()) { view.shutdown() }
 }

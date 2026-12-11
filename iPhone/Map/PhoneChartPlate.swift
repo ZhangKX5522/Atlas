@@ -169,35 +169,3 @@ final class PhoneChartPlate {
         }
     }
 }
-
-@MainActor
-struct PhoneChartInk {
-    let paper: Bool
-    let sea, land, border, visit, visitEdge, focus, text, seaLabel, landLabel: UIColor
-
-    init(paper: Bool) {
-        self.paper = paper
-        func color(_ blue: UInt32, _ light: UInt32) -> UIColor {
-            let x = paper ? light : blue
-            return UIColor(red: CGFloat((x >> 16) & 255) / 255, green: CGFloat((x >> 8) & 255) / 255,
-                           blue: CGFloat(x & 255) / 255, alpha: 1)
-        }
-        sea = color(0x1b3442, 0xd7e1df)
-        land = color(0x6e8790, 0xf0ead7)
-        border = color(0x344e59, 0xabaa98)
-        visit = color(0xd7ab68, 0xb0763d)
-        visitEdge = color(0xf5d59c, 0x674422)
-        focus = color(0xffecc5, 0x53421b)
-        text = color(0xf2f0e7, 0x253a3b)
-        landLabel = color(0x071c22, 0x444c40)
-        seaLabel = color(0xbbd2d6, 0x3c5d66)
-    }
-
-    func route(_ id: String) -> UIColor {
-        let i = id.utf8.reduce(UInt32(2166136261)) { ($0 ^ UInt32($1)) &* 16777619 } % 4
-        let colors: [UInt32] = paper ? [0x823b2c, 0x245f59, 0x695075, 0x765325] : [0xffce87, 0xb3e6df, 0xe5c3db, 0xf6b6a3]
-        let x = colors[Int(i)]
-        return UIColor(red: CGFloat((x >> 16) & 255) / 255, green: CGFloat((x >> 8) & 255) / 255,
-                       blue: CGFloat(x & 255) / 255, alpha: 1)
-    }
-}

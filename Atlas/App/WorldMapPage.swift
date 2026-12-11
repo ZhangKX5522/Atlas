@@ -1,5 +1,5 @@
 // Where have I been, and what do I remember here? The lit regions and the last visit answer.
-// A geographic sheet with a removable place slip, drawn from the actual boundaries and journal.
+// A travel chart annotated at its margin with the current leg, place or latest journal entry.
 // Quiet ink, amber visits and warm paper. The live map reaches every edge of the work area.
 import SwiftUI
 
@@ -12,7 +12,9 @@ struct WorldMapPage: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("atlas.map.paper") private var paper = false
     @State private var toolsOpen = false
+    @State private var story: MapRouteStory?
     @State private var obstacles: [String: CGRect] = [:]
+    private var lettering: Color { Color(nsColor: MapInks(paper: paper).text) }
     private var route: AtlasRoute? { index.routes.first { $0.id == state.routeID } }
 
     var body: some View {
@@ -24,7 +26,8 @@ struct WorldMapPage: View {
                                  state.selectedPlace = nil
                                  state.selectedRegion = region
                              }), request: state.mapRequest, reduceMotion: motion.reduced, isActive: isActive,
-                             labelObstacles: Array(obstacles.values))
+                             labelObstacles: Array(obstacles.values), noteFrame: obstacles["place-slip"],
+                             onStory: { story = $0 })
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
                         chartMenu.atlasMapObstacle("chart-menu")
@@ -36,13 +39,14 @@ struct WorldMapPage: View {
                         .padding(.horizontal, 20).padding(.top, 17)
                     Spacer(minLength: 0)
                     HStack(alignment: .bottom) {
-                        placeSlip
-                            .atlasMapObstacle("place-slip")
-                            .frame(maxWidth: min(typeSize >= .xxLarge ? 400 : 334, bounds.size.width - 130), alignment: .leading)
+                        marginNote
                             .fixedSize(horizontal: false, vertical: true)
+                            .atlasMapObstacle("place-slip")
+                            .frame(maxWidth: max(0, min(typeSize >= .xxLarge ? 490 : 412, bounds.size.width - 140)),
+                                   alignment: .leading)
                         Spacer(minLength: 0)
                     }
-                    .padding(.leading, 21).padding(.bottom, bounds.size.height < 650 ? 43 : 50)
+                    .padding(.leading, 24).padding(.bottom, bounds.size.height < 650 ? 59 : 68)
                 }
             }
             .coordinateSpace(name: AtlasMapSpace.name)
@@ -54,45 +58,126 @@ struct WorldMapPage: View {
         .onChange(of: isActive) { _, active in if !active { toolsOpen = false } }
     }
 
-    @ViewBuilder private var placeSlip: some View {
+    private var marginNote: some View {
         let selected = state.selectedRegion.flatMap { catalog.regionsByID[$0] }
         let latest = index.timeline.first
-        VStack(alignment: .leading, spacing: 0) {
-            if let region = selected {
-                selectionSlip(region)
+        return VStack(alignment: .leading, spacing: 4) {
+            if let story {
+                playbackNote(story)
+                    .transition(motion.transition)
+            } else if let selected {
+                selectedNote(selected)
+                    .transition(motion.transition)
             } else if let route, let journeyID = UUID(uuidString: route.id) {
-                routeSlip(route, journeyID: journeyID)
+                routeNote(route, journeyID: journeyID)
+                    .transition(motion.transition)
             } else if let latest {
-                recentSlip(latest)
-                Hairline().padding(.horizontal, 15)
-                HStack(spacing: 0) {
-                    metric(index.countries.count, "国家与地区", .places)
-                    metric(index.cities.count, "城市", .places, mode: 1)
-                    metric(index.orderedJourneys.count, "旅行", .journeys)
-                    metric(index.timeline.count, "到访", .timeline)
-                }.padding(.horizontal, 7).padding(.vertical, 5)
+                recentNote(latest)
+                    .transition(motion.transition)
             } else {
-                Button { state.sheet = .search } label: {
-                    HStack(spacing: 16) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("你的第一站在哪里？")
-                                .font(.custom("Songti SC", size: 25, relativeTo: .title2)).foregroundStyle(Ink.text)
-                            Text("点选一个地区，或搜索去过的城市。")
-                                .font(.subheadline).foregroundStyle(Ink.muted)
-                        }
-                        Image(systemName: "arrow.up.right").font(.body.weight(.medium)).foregroundStyle(Ink.accent)
-                    }.padding(.horizontal, 16).padding(.vertical, 14).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityHint("打开地点搜索").accessibilityIdentifier("map.firstPlace")
+                Button { state.sheet = .visit(nil, nil, nil) } label: {
+                    titleLink("记下第一站")
+                        .frame(minHeight: 42, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(ChartTitleStyle())
+                .accessibilityHint("选择地点，填写日期并保存到访")
+                .accessibilityIdentifier("map.firstPlace")
+                .help("记录第一次到访")
+                .transition(motion.transition)
             }
         }
-        .foregroundStyle(Ink.text)
-        .background(Ink.paper, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Ink.rule, lineWidth: 1).allowsHitTesting(false) }
-        .shadow(color: .black.opacity(0.13), radius: 6, y: 2)
+        .foregroundStyle(lettering).tint(lettering)
+        .environment(\.colorScheme, paper ? .light : .dark)
+        .animation(motion.reveal, value: story)
         .animation(motion.reveal, value: state.selectedRegion)
         .animation(motion.reveal, value: state.selectedPlace?.id)
         .animation(motion.reveal, value: latest?.id)
         .animation(motion.reveal, value: route?.id)
+        .animation(motion.reveal, value: paper)
+    }
+
+    private func inscription(_ text: String) -> some View {
+        Text(text).font(.caption.weight(.semibold)).tracking(0.45).monospacedDigit()
+            .lineLimit(2).multilineTextAlignment(.leading)
+            .foregroundStyle(lettering.opacity(0.9))
+    }
+
+    private func placeTitle(_ text: String) -> some View {
+        Text(text).font(.custom("Songti SC", size: 31, relativeTo: .title))
+            .lineLimit(2).multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .contentTransition(motion.reduced ? .identity : .opacity)
+            .help(text)
+    }
+
+    private func titleLink(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            placeTitle(text)
+            Image(systemName: "arrow.up.right").font(.body.weight(.semibold)).accessibilityHidden(true)
+        }
+    }
+
+    private func dismissNote(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "xmark").font(.callout.weight(.semibold))
+                .frame(width: 28, height: 28).contentShape(Circle())
+        }.buttonStyle(.atlasMenu).accessibilityLabel(label).help(label)
+    }
+
+    private func playbackNote(_ story: MapRouteStory) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            inscription(story.arrived ? story.title + " · 已抵达" : story.title)
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                placeTitle(story.arrived ? story.to : story.from + " → " + story.to)
+                    .accessibilityAddTraits(.isHeader)
+                if story.arrived {
+                    dismissNote("收起回放") { state.mapRequest = AtlasMapRequest(action: .stop) }
+                        .accessibilityIdentifier("map.replay.close")
+                }
+            }
+        }
+    }
+
+    private func routeNote(_ route: AtlasRoute, journeyID: UUID) -> some View {
+        let stops = index.visitsByJourney[journeyID] ?? []
+        return Button {
+            state.navigate(.journeys)
+            state.openJourney = journeyID
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                inscription("旅行路线 · \(stops.count) 站")
+                if let first = stops.first, let last = stops.last {
+                    titleLink(first.placeName + " → " + last.placeName)
+                    inscription(first.arrival == last.arrival ? AtlasDates.string(first.arrival)
+                                : AtlasDates.string(first.arrival) + " – " + AtlasDates.string(last.arrival))
+                }
+            }.contentShape(Rectangle())
+        }
+        .buttonStyle(ChartTitleStyle()).accessibilityHint("打开" + route.title + "的行程")
+        .accessibilityIdentifier("map.route.summary")
+    }
+
+    private func recentNote(_ visit: Visit) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button { state.sheet = .detail(visit.id) } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    inscription("最近到访 · " + AtlasDates.string(visit.arrival))
+                    titleLink(visit.placeName)
+                }.contentShape(Rectangle())
+            }
+            .buttonStyle(ChartTitleStyle())
+            .accessibilityHint("查看这次到访").accessibilityIdentifier("map.recent")
+            HStack(spacing: 7) {
+                metric(index.countries.count, "国家与地区", .places)
+                metric(index.cities.count, "城市", .places, mode: 1)
+                metric(index.orderedJourneys.count, "旅行", .journeys)
+                metric(index.timeline.count, "到访", .timeline)
+            }
+            .padding(.leading, -5)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("我的足迹")
+        }
     }
 
     private func metric(_ count: Int, _ title: String, _ page: AtlasSection, mode: Int = 0) -> some View {
@@ -100,63 +185,15 @@ struct WorldMapPage: View {
             state.navigate(page)
             if page == .places { state.placeMode = mode }
         } label: {
-            VStack(spacing: 1) {
-                Text("\(count)").font(.system(.title3, design: .serif).weight(.medium)).monospacedDigit()
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("\(count)").font(.callout.weight(.semibold)).monospacedDigit()
                     .contentTransition(motion.reduced ? .identity : .numericText(value: Double(count)))
-                Text(title).font(.caption2).foregroundStyle(Ink.muted)
-            }.frame(maxWidth: .infinity, minHeight: 34).contentShape(Rectangle())
+                Text(title).font(.caption.weight(.medium))
+            }.frame(minHeight: 28).padding(.horizontal, 5).contentShape(Rectangle())
         }.buttonStyle(.atlasMenu).accessibilityLabel("\(title)，\(count)")
     }
 
-    private func routeSlip(_ route: AtlasRoute, journeyID: UUID) -> some View {
-        let stops = index.visitsByJourney[journeyID] ?? []
-        return Button {
-            state.navigate(.journeys)
-            state.openJourney = journeyID
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("旅行路线 · \(stops.count) 站").font(.caption.weight(.medium)).monospacedDigit()
-                    Spacer()
-                    Image(systemName: "arrow.up.right").font(.caption.weight(.semibold))
-                }.foregroundStyle(Ink.muted)
-                if let first = stops.first, let last = stops.last {
-                    Text(first.placeName + " → " + last.placeName)
-                        .font(.custom("Songti SC", size: 23, relativeTo: .title2))
-                        .lineLimit(2).multilineTextAlignment(.leading)
-                    Text(first.arrival == last.arrival ? AtlasDates.string(first.arrival)
-                         : AtlasDates.string(first.arrival) + " – " + AtlasDates.string(last.arrival))
-                        .font(.caption.monospacedDigit()).foregroundStyle(Ink.muted).lineLimit(2)
-                }
-            }.padding(.horizontal, 16).padding(.vertical, 13).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityHint("打开" + route.title + "的行程").accessibilityIdentifier("map.route.summary")
-    }
-
-    private func recentSlip(_ visit: Visit) -> some View {
-        Button { state.sheet = .detail(visit.id) } label: {
-            HStack(spacing: 11) {
-                if let region = catalog.regionsByID[visit.regionID] { imprint(region) }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("最近到访").font(.caption.weight(.semibold)).foregroundStyle(Ink.muted)
-                    Text(visit.placeName).font(.custom("Songti SC", size: 27, relativeTo: .title2))
-                        .lineLimit(2).multilineTextAlignment(.leading)
-                    Text(AtlasDates.string(visit.arrival)).font(.caption.monospacedDigit()).foregroundStyle(Ink.muted)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Ink.muted)
-            }.padding(.horizontal, 15).padding(.vertical, 11).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityHint("查看这次到访").accessibilityIdentifier("map.recent")
-    }
-
-    private func imprint(_ region: GeoRegion) -> some View {
-        RegionImprint(region: region)
-            .foregroundStyle(Ink.accent)
-            .padding(5).frame(width: 46, height: 46)
-            .background(Ink.selected.opacity(0.66), in: RoundedRectangle(cornerRadius: 7))
-            .accessibilityHidden(true)
-    }
-
-    private func selectionSlip(_ region: GeoRegion) -> some View {
+    private func selectedNote(_ region: GeoRegion) -> some View {
         let visits = region.kind == .country
             ? index.countries.first { $0.id == region.id }?.visits ?? []
             : index.visitsByRegion[region.id] ?? []
@@ -166,36 +203,31 @@ struct WorldMapPage: View {
             return abs(visit.latitude - picked.coordinate.latitude) < 0.0001
                 && abs(visit.longitude - picked.coordinate.longitude) < 0.0001
         }} ?? visits
-        let subtitle = [place?.countryName ?? region.englishName, region.continent].filter { !$0.isEmpty }.joined(separator: " · ")
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 11) {
-                imprint(region)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(place?.name ?? region.name).font(.custom("Songti SC", size: 28, relativeTo: .title2))
-                        .lineLimit(2).help(place?.name ?? region.name).accessibilityAddTraits(.isHeader)
-                    if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(Ink.muted).lineLimit(2) }
+        let name = place?.name ?? region.name
+        let subtitle = [place?.countryName ?? region.englishName, region.continent]
+            .filter { !$0.isEmpty && $0 != name }.joined(separator: " · ")
+        return VStack(alignment: .leading, spacing: 4) {
+            if !subtitle.isEmpty { inscription(subtitle) }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                placeTitle(name).accessibilityAddTraits(.isHeader)
+                dismissNote("取消选择") {
+                    state.selectedPlace = nil
+                    state.selectedRegion = nil
                 }
-                Spacer(minLength: 0)
-                Button {
-                    state.selectedPlace = nil; state.selectedRegion = nil
-                } label: { Image(systemName: "xmark").font(.caption.weight(.semibold)).frame(width: 27, height: 27) }
-                .buttonStyle(.atlasMenu).help("取消选择").accessibilityLabel("取消选择")
-            }.padding(.horizontal, 13).padding(.vertical, 11)
-            Hairline().padding(.horizontal, 13)
-            HStack(spacing: 7) {
+            }
+            HStack(spacing: 14) {
+                Button { state.sheet = .visit(nil, place ?? catalog.place(for: region), nil) } label: {
+                    Label("记录此地", systemImage: "plus").padding(.horizontal, 6).frame(minHeight: 29)
+                }.buttonStyle(.atlasMenu)
                 if let visit = matches.first {
                     Button { state.sheet = .detail(visit.id) } label: {
                         Label("\(matches.count) 次到访", systemImage: "book.pages")
-                            .monospacedDigit().padding(.horizontal, 5).frame(minHeight: 30)
-                    }.buttonStyle(.atlasMenu).accessibilityHint("查看最近一次到访")
+                            .monospacedDigit().padding(.horizontal, 6).frame(minHeight: 29)
+                    }.buttonStyle(.atlasMenu).accessibilityHint("查看最近一次到访").help("查看最近一次到访")
                 } else {
-                    Text("尚无到访记录").font(.caption).foregroundStyle(Ink.muted)
+                    Text("尚无到访记录").font(.caption).foregroundStyle(lettering.opacity(0.9))
                 }
-                Spacer(minLength: 2)
-                Button { state.sheet = .visit(nil, place ?? catalog.place(for: region), nil) } label: {
-                    Label("记录此地", systemImage: "plus").padding(.horizontal, 6).frame(minHeight: 30)
-                }.buttonStyle(.atlasMenu).foregroundStyle(Ink.accent)
-            }.font(.subheadline.weight(.medium)).padding(.horizontal, 13).padding(.vertical, 4)
+            }.font(.callout.weight(.semibold)).padding(.leading, -6)
         }.accessibilityIdentifier("map.selection")
     }
 
@@ -203,14 +235,14 @@ struct WorldMapPage: View {
         Button { toolsOpen.toggle() } label: {
             HStack(spacing: 8) {
                 Image(systemName: "map").font(.system(size: 13, weight: .medium))
-                Text(route?.title ?? "个人足迹")
+                Text(route?.title ?? "个人地图")
                     .font(.body.weight(.semibold)).lineLimit(1)
                     .frame(maxWidth: route == nil ? nil : 180, alignment: .leading)
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
             }.padding(.horizontal, 13).frame(minHeight: 35).contentShape(Capsule())
         }.buttonStyle(.plain)
             .foregroundStyle(.primary)
-            .atlasGlass(radius: 17, tint: paper ? .white.opacity(0.12) : .black.opacity(0.20), interactive: true)
+            .atlasGlass(radius: 18, tint: MapInks(paper: paper).glassTint, interactive: true)
             .help("选择地图内容或导出图片").accessibilityIdentifier("map.menu")
             .popover(isPresented: $toolsOpen, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -262,6 +294,20 @@ struct WorldMapPage: View {
         }.buttonStyle(.atlasMenu).accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+}
+
+private struct ChartTitleStyle: ButtonStyle {
+    @Environment(\.atlasMotion) private var motion
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.72 : 1)
+            .offset(x: hovered && !motion.reduced ? 3 : 0)
+            .onHover { hovered = $0 }
+            .animation(motion.response, value: hovered)
+            .animation(motion.response, value: configuration.isPressed)
+    }
 }
 
 private struct MapMenuRowStyle: ButtonStyle {

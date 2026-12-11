@@ -1,9 +1,14 @@
+#if os(iOS)
 import UIKit
+typealias PhoneFootprintLayer = MapFootprintLayer
+#else
+import AppKit
+#endif
 
 /// Paths and accessibility hatching stay attached to the map between camera samples.
 /// The extra border lets small pans move a single parent layer without rebuilding any paths.
 @MainActor
-final class PhoneFootprintLayer: CALayer {
+final class MapFootprintLayer: CALayer {
     private struct Entry {
         let id: String
         let shape: CAShapeLayer
@@ -20,8 +25,8 @@ final class PhoneFootprintLayer: CALayer {
     private var hatched = false
     private var fading = false
 
-    func update(view: MapViewport, plate: PhoneChartPlate, features: [PhoneChartPlate.Feature], revision: Int,
-                ink: PhoneChartInk, selection: Bool, hatch: Bool, opacity: [String: Double], displayScale: CGFloat) {
+    func update(view: MapViewport, plate: MapPlate, features: [MapPlate.Feature], revision: Int,
+                ink: MapInks, selection: Bool, hatch: Bool, opacity: [String: Double], displayScale: CGFloat) {
         let scale = view.scale
         let extent = view.extent
         let fine = scale > 10
@@ -105,7 +110,7 @@ final class PhoneFootprintLayer: CALayer {
         }
         stripes.path = hatch
         stripes.lineWidth = 0.8
-        stripes.strokeColor = UIColor.black.withAlphaComponent(0.46).cgColor
+        stripes.strokeColor = CGColor(gray: 0, alpha: 0.46)
         stripes.fillColor = nil
         let mask = CAShapeLayer()
         mask.frame = box

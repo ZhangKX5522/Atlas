@@ -108,10 +108,18 @@ enum MapMarginalia {
         let label = distance >= 1 ? String(format: "%.0f km", distance) : String(format: "%.0f m", distance * 1000)
         let right = x + width + 7 + label.size(withAttributes: [.font: font]).width
         let footerWidth = right - x + (visited ? 88 : 14)
-        let footer = CGRect(x: x - 7, y: y - 14, width: footerWidth, height: 24)
-        ctx.setFillColor(inks.ocean.withAlphaComponent(0.93).cgColor)
-        ctx.addPath(CGPath(roundedRect: footer, cornerWidth: 8, cornerHeight: 8, transform: nil))
-        ctx.fillPath()
+        // Feather the legend into the chart, keeping its type legible on land
+        // and at sea without placing a second control under the map note.
+        let colors = [inks.ocean.withAlphaComponent(0.97).cgColor, inks.ocean.withAlphaComponent(0.91).cgColor,
+                      inks.ocean.withAlphaComponent(0).cgColor]
+        if let wash = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                                 colors: colors as CFArray, locations: [0, 0.64, 1]) {
+            ctx.saveGState()
+            ctx.translateBy(x: x + footerWidth * 0.47, y: y - 2)
+            ctx.scaleBy(x: footerWidth * 0.82 + 12, y: 35)
+            ctx.drawRadialGradient(wash, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 1, options: [])
+            ctx.restoreGState()
+        }
         _ = text(label, at: CGPoint(x: x + width + 7, y: y - 2), font: font, color: ink, centered: false)
         line(CGPoint(x: x, y: y), CGPoint(x: x + width, y: y), color: ink, width: 1, in: ctx)
         for at in [x,x + width] {
@@ -139,6 +147,16 @@ enum MapMarginalia {
             _ = text("已到访", at: CGPoint(x: sample.maxX + 6, y: y-2), font: .systemFont(ofSize: 10, weight: .medium),
                      color: ink, centered: false)
         }
+    }
+
+    static func hover(_ name: String, in box: CGRect, inks: MapInks, context ctx: CGContext) {
+        let font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
+        ctx.setFillColor(inks.ocean.withAlphaComponent(0.94).cgColor)
+        ctx.setStrokeColor(inks.text.withAlphaComponent(0.32).cgColor)
+        ctx.setLineWidth(0.65)
+        ctx.addPath(CGPath(roundedRect: box, cornerWidth: 9, cornerHeight: 9, transform: nil))
+        ctx.drawPath(using: .fillStroke)
+        _ = text(name, at: CGPoint(x: box.midX,y: box.midY), font: font, color: inks.text)
     }
 
     static func destination(_ stop: AtlasRouteStop, in ctx: CGContext, view: MapViewport,

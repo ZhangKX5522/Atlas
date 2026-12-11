@@ -1,9 +1,9 @@
 import XCTest
 @testable import Atlas
 
-final class PhonePanMotionTests: XCTestCase {
+final class MapPanMotionTests: XCTestCase {
     private let size = CGSize(width: 402, height: 874)
-    private var limits: PhoneCameraLimits { PhoneCameraLimits(size: size) }
+    private var limits: MapCameraLimits { MapCameraLimits(size: size) }
 
     func testFlickIsTimeBasedAndEndsWithAContinuousTail() {
         var distances: [CGFloat] = []
@@ -11,7 +11,7 @@ final class PhonePanMotionTests: XCTestCase {
             let start = MapCamera(center: .zero, zoom: 12)
             let scale = MapViewport(size: size, camera: start).scale
             let v = CGPoint(x: 1100, y: 0)
-            var motion = PhonePanMotion()
+            var motion = MapPanMotion()
             motion.begin(at: 0)
             motion.release(velocity: v, at: 0, camera: start, limits: limits, reduced: false)
             var camera = start
@@ -33,7 +33,7 @@ final class PhonePanMotionTests: XCTestCase {
     }
 
     func testFingerComplianceSettlesAtItsTargetThroughRepeatedDirectionChanges() {
-        var motion = PhonePanMotion()
+        var motion = MapPanMotion()
         var camera = MapCamera(center: .zero, zoom: 9)
         let scale = MapViewport(size: size, camera: camera).scale
         motion.begin(at: 0)
@@ -52,9 +52,9 @@ final class PhonePanMotionTests: XCTestCase {
 
     func testLandscapeFlickWrapsWithoutLatitudeDriftOrStretchAtMinimumZoom() {
         let wide = CGSize(width: 874, height: 402)
-        let limits = PhoneCameraLimits(size: wide)
+        let limits = MapCameraLimits(size: wide)
         var camera = MapCamera(center: CGPoint(x: 179, y: 0), zoom: limits.minimumZoom)
-        var motion = PhonePanMotion()
+        var motion = MapPanMotion()
         motion.begin(at: 0)
         let velocity = CGPoint(x: -1800, y: 2400)
         camera = motion.track(translation: CGPoint(x: -30, y: 40), velocity: velocity, at: 1.0 / 60,
@@ -73,7 +73,7 @@ final class PhonePanMotionTests: XCTestCase {
 
     func testBothEdgesResistProgressivelyAndReturnWithoutExposingBackground() {
         for sign: CGFloat in [-1, 1] {
-            var motion = PhonePanMotion()
+            var motion = MapPanMotion()
             var camera = MapCamera(center: .zero, zoom: 18)
             let scale = MapViewport(size: size, camera: camera).scale
             camera.center.y = -sign * (AtlasProjection.polarY - (size.height / 2 + 40) / scale)

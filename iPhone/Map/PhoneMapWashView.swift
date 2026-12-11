@@ -36,6 +36,6 @@ final class PhoneMapWashView: UIView {
 
     override func draw(_ rect: CGRect) {
         guard let note, let ctx = UIGraphicsGetCurrentContext() else { return }
-        PhoneChartArtwork.annotationWash(in: ctx, bounds: bounds, note: note, ink: ink, strong: strong)
+        ink.annotationWash(in: ctx, bounds: bounds, note: note, strong: strong)
     }
 }

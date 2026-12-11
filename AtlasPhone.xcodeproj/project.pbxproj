@@ -27,7 +27,7 @@
 		"01231714115903FCD040267E" = {
 			"isa" = "PBXSourcesBuildPhase";
 			"buildActionMask" = "2147483647";
-			"files" = ( "90B009BE95EB8D1ACF886318" );
+			"files" = ( "90B009BE95EB8D1ACF886318", "FCB2389F39FD826B7337DC3E", "10CE38160DAF971B837F85D3", "FBDA5451E8B8B61A6CCE7877" );
 			"runOnlyForDeploymentPostprocessing" = "0";
 		};
 		"71B1257AA1CB87EBEE94DB42" = {
@@ -115,7 +115,7 @@
 		"FA3E853E970085207D01CD62" = {
 			"isa" = "PBXSourcesBuildPhase";
 			"buildActionMask" = "2147483647";
-			"files" = ( "F18ADE5C174DC75D800D1725", "84517D49CC443B1A77B19AE0", "F505121B3C99B170842C3F15", "843C101E070CD7BFDBF2F052", "6FAA18074DC97FEB14159184", "BC7DDFE437B06D0880F4FAA7", "1F6C93166C2A246B12EB0917", "D5D98F53C2346D7C56166FE5", "6FF1B4753830995929DF055A", "A75D680D9A8E2D082E3607C1", "9D1332E07CFB0515F2AF29F0", "74A36A907B86D8CAFBFCF63B", "E469EA4C2046CF1931D52A27" );
+			"files" = ( "F18ADE5C174DC75D800D1725", "84517D49CC443B1A77B19AE0", "F505121B3C99B170842C3F15", "843C101E070CD7BFDBF2F052", "6FAA18074DC97FEB14159184", "BC7DDFE437B06D0880F4FAA7", "1F6C93166C2A246B12EB0917", "D5D98F53C2346D7C56166FE5", "6FF1B4753830995929DF055A", "116DCB471408CA57DFDEDE80", "B562FEAF6F2F291116631106", "54BCEF2FFA791C888DD18A3E", "FE739A3C4E23DF34B7473226", "DCACDEC1F7E5D1882DBCAFD6", "BF825762CED2BB0D0CA2325B", "BD6441977013CCDF1660B293", "A75D680D9A8E2D082E3607C1", "9D1332E07CFB0515F2AF29F0", "74A36A907B86D8CAFBFCF63B", "E469EA4C2046CF1931D52A27" );
 			"runOnlyForDeploymentPostprocessing" = "0";
 		};
 		"4577135FFC317C7AA9261549" = {
@@ -481,10 +481,87 @@
 			"isa" = "PBXBuildFile";
 			"fileRef" = "638ECBD8C4EC0402A5B14349";
 		};
+		"C9F6D12FE559F62A3A19EAD3" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "MapCameraLimits.swift";
+			"path" = "Atlas/Map/MapCameraLimits.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"116DCB471408CA57DFDEDE80" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "C9F6D12FE559F62A3A19EAD3";
+		};
+		"90D33D16B9C598DD30A5FBB5" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "MapPanMotion.swift";
+			"path" = "Atlas/Map/MapPanMotion.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"B562FEAF6F2F291116631106" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "90D33D16B9C598DD30A5FBB5";
+		};
+		"0FC6ACEAF29FF1B0993D4E15" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "MapPinchMotion.swift";
+			"path" = "Atlas/Map/MapPinchMotion.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"54BCEF2FFA791C888DD18A3E" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "0FC6ACEAF29FF1B0993D4E15";
+		};
+		"13609EDD627F185D086CF557" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "MapBasemapLayer.swift";
+			"path" = "Atlas/Map/MapBasemapLayer.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"FE739A3C4E23DF34B7473226" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "13609EDD627F185D086CF557";
+		};
+		"D9B1C58686E688E05C972C6E" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "MapFootprintLayer.swift";
+			"path" = "Atlas/Map/MapFootprintLayer.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"DCACDEC1F7E5D1882DBCAFD6" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "D9B1C58686E688E05C972C6E";
+		};
+		"FF318AC9AAABD4AEF131FEE5" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "MapInkLayer.swift";
+			"path" = "Atlas/Map/MapInkLayer.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"BF825762CED2BB0D0CA2325B" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "FF318AC9AAABD4AEF131FEE5";
+		};
+		"854063E1E6A4B88621B8EE39" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "MapInks.swift";
+			"path" = "Atlas/Map/MapInks.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"BD6441977013CCDF1660B293" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "854063E1E6A4B88621B8EE39";
+		};
 		"F689AC602D3AE053F5E69454" = {
 			"isa" = "PBXGroup";
 			"name" = "Shared Swift sources";
-			"children" = ( "80EED59BF7DCD117A9FAFDD4", "E15BCE830FA5B72766BFC197", "B013222BFFEEA90ED884F310", "5CF3C9EFBA40A885BB92CDDA", "9F633036E8CB37FE2450317F", "7F4B271508EC867F8DF80816", "8063385A32813E563FBFDF38", "3CD72620FFB6A34254C22198", "B61B706D7EA417613A01480A", "1D9A449C7C2F2AAB27587E5A", "3C0111FE73E3D2D6AFD6EB1E", "A9BE761BC81A9FC89A9397CC", "638ECBD8C4EC0402A5B14349" );
+			"children" = ( "80EED59BF7DCD117A9FAFDD4", "E15BCE830FA5B72766BFC197", "B013222BFFEEA90ED884F310", "5CF3C9EFBA40A885BB92CDDA", "9F633036E8CB37FE2450317F", "7F4B271508EC867F8DF80816", "8063385A32813E563FBFDF38", "3CD72620FFB6A34254C22198", "B61B706D7EA417613A01480A", "C9F6D12FE559F62A3A19EAD3", "90D33D16B9C598DD30A5FBB5", "0FC6ACEAF29FF1B0993D4E15", "13609EDD627F185D086CF557", "D9B1C58686E688E05C972C6E", "FF318AC9AAABD4AEF131FEE5", "854063E1E6A4B88621B8EE39", "1D9A449C7C2F2AAB27587E5A", "3C0111FE73E3D2D6AFD6EB1E", "A9BE761BC81A9FC89A9397CC", "638ECBD8C4EC0402A5B14349" );
 			"sourceTree" = "<group>";
 		};
 		"3CE3EF6F4214590923DD65AC" = {
@@ -548,10 +625,43 @@
 			"isa" = "PBXBuildFile";
 			"fileRef" = "814C2A395E2C6F8163473AE7";
 		};
+		"D8475B060B1CFBB0992A66F3" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "MapCameraLimitsTests.swift";
+			"path" = "AtlasTests/MapCameraLimitsTests.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"FCB2389F39FD826B7337DC3E" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "D8475B060B1CFBB0992A66F3";
+		};
+		"BB8F91CA9C56582A496FA6DF" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "MapPanMotionTests.swift";
+			"path" = "AtlasTests/MapPanMotionTests.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"10CE38160DAF971B837F85D3" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "BB8F91CA9C56582A496FA6DF";
+		};
+		"AD5EDE3CEDFA5ABC2A9FAC41" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"name" = "MapPinchMotionTests.swift";
+			"path" = "AtlasTests/MapPinchMotionTests.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"FBDA5451E8B8B61A6CCE7877" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "AD5EDE3CEDFA5ABC2A9FAC41";
+		};
 		"CD254590D6501E425F2CA4C1" = {
 			"isa" = "PBXGroup";
-			"name" = "Shared geography tests";
-			"children" = ( "814C2A395E2C6F8163473AE7" );
+			"name" = "Shared tests";
+			"children" = ( "814C2A395E2C6F8163473AE7", "D8475B060B1CFBB0992A66F3", "BB8F91CA9C56582A496FA6DF", "AD5EDE3CEDFA5ABC2A9FAC41" );
 			"sourceTree" = "<group>";
 		};
 	};

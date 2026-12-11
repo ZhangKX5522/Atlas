@@ -1,24 +1,27 @@
 import XCTest
 @testable import Atlas
 
-final class PhonePinchMotionTests: XCTestCase {
-    private let screens = [CGSize(width: 402, height: 874), CGSize(width: 874, height: 402)]
+final class MapPinchMotionTests: XCTestCase {
+    private let screens = [
+        CGSize(width: 402, height: 874), CGSize(width: 874, height: 402),
+        CGSize(width: 1280, height: 800), CGSize(width: 1700, height: 750)
+    ]
 
-    private func presentation(_ camera: MapCamera, _ motion: PhonePinchMotion, size: CGSize) -> PhoneMapPresentation {
+    private func presentation(_ camera: MapCamera, _ motion: MapPinchMotion, size: CGSize) -> MapPresentation {
         let view = MapViewport(size: size, camera: camera, wrapsHorizontally: true)
-        return PhoneMapPresentation(viewport: view, pinch: motion, pull: 0)
+        return MapPresentation(viewport: view, pinch: motion, pull: 0)
     }
 
     // The map surface is centered in the window even when wrapped longitude
     // makes its own bounds wider than the screen during a squeeze.
-    private func screen(_ world: CGPoint, in chart: PhoneMapPresentation, size: CGSize) -> CGPoint {
+    private func screen(_ world: CGPoint, in chart: MapPresentation, size: CGSize) -> CGPoint {
         let local = chart.view.screen(world)
         let relative = CGPoint(x: local.x - chart.view.size.width / 2, y: local.y - chart.view.size.height / 2)
         let transformed = relative.applying(chart.transform)
         return CGPoint(x: transformed.x + size.width / 2, y: transformed.y + size.height / 2)
     }
 
-    private func assertCovered(_ chart: PhoneMapPresentation, size: CGSize,
+    private func assertCovered(_ chart: MapPresentation, size: CGSize,
                                file: StaticString = #filePath, line: UInt = #line) {
         let bounds = chart.view.chartBounds
             .offsetBy(dx: -chart.view.size.width / 2, dy: -chart.view.size.height / 2)
@@ -30,7 +33,7 @@ final class PhonePinchMotionTests: XCTestCase {
 
     func testReleasedPinchKeepsItsAnchorAndDeceleratesAtTheSameRateAcrossRefreshRates() {
         for size in screens {
-            let limits = PhoneCameraLimits(size: size)
+            let limits = MapCameraLimits(size: size)
             let pivot = CGPoint(x: size.width * 0.24, y: size.height * 0.61)
             let initial = MapCamera(center: CGPoint(x: 181, y: -4), zoom: 28)
             let landmark = MapViewport(size: size, camera: initial).world(pivot)
@@ -38,7 +41,7 @@ final class PhonePinchMotionTests: XCTestCase {
                 var checkpoints: [CGFloat] = []
                 var endpoints: [CGFloat] = []
                 for hz in [30, 60, 120] {
-                    var motion = PhonePinchMotion()
+                    var motion = MapPinchMotion()
                     motion.begin(at: pivot)
                     let scale = exp(sign * 0.11)
                     let velocity = sign * 2.7 * scale
@@ -73,13 +76,13 @@ final class PhonePinchMotionTests: XCTestCase {
 
     func testGlideIntoEitherLimitSpringsBackWithoutExposingAnyEdge() {
         for size in screens {
-            let limits = PhoneCameraLimits(size: size)
+            let limits = MapCameraLimits(size: size)
             for sign: CGFloat in [-1, 1] {
                 let bound = sign > 0 ? limits.maximumZoom : limits.minimumZoom
                 let pivot = CGPoint(x: size.width * (sign > 0 ? 0.04 : 0.97), y: size.height * 0.17)
                 for hz in [30, 60, 120] {
                     var camera = MapCamera(center: CGPoint(x: 179, y: 0), zoom: bound * exp(-sign * 0.05))
-                    var motion = PhonePinchMotion()
+                    var motion = MapPinchMotion()
                     motion.begin(at: pivot)
                     camera = motion.track(scale: exp(sign * 0.02), velocity: sign * 3.4, midpoint: pivot, at: 0,
                                           camera: camera, limits: limits, reduced: false)
@@ -111,12 +114,12 @@ final class PhonePinchMotionTests: XCTestCase {
 
     func testReversalUnwindsOnlyVisibleStretchAfterALongSqueezeOrSpread() {
         for size in screens {
-            let limits = PhoneCameraLimits(size: size)
+            let limits = MapCameraLimits(size: size)
             for sign: CGFloat in [-1, 1] {
                 let pivot = CGPoint(x: 12, y: size.height * 0.7)
                 let bound = sign > 0 ? limits.maximumZoom : limits.minimumZoom
                 var camera = MapCamera(center: .zero, zoom: bound)
-                var motion = PhonePinchMotion()
+                var motion = MapPinchMotion()
                 motion.begin(at: pivot)
                 let extreme = exp(sign * 3)
                 camera = motion.track(scale: extreme, velocity: 0, midpoint: pivot, at: 0,
@@ -137,13 +140,13 @@ final class PhonePinchMotionTests: XCTestCase {
 
     func testRegrippingDuringReboundPreservesTheTerrainAtTheNewMidpoint() {
         for size in screens {
-            let limits = PhoneCameraLimits(size: size)
+            let limits = MapCameraLimits(size: size)
             let oldPivot = CGPoint(x: size.width * 0.11, y: size.height * 0.18)
             let newPivot = CGPoint(x: size.width * 0.83, y: size.height * 0.72)
             for sign: CGFloat in [-1, 1] {
                 let bound = sign > 0 ? limits.maximumZoom : limits.minimumZoom
                 var camera = MapCamera(center: CGPoint(x: 181, y: 0), zoom: bound)
-                var motion = PhonePinchMotion()
+                var motion = MapPinchMotion()
                 motion.begin(at: oldPivot)
                 camera = motion.track(scale: exp(sign), velocity: 0, midpoint: oldPivot, at: 0,
                                       camera: camera, limits: limits, reduced: false)

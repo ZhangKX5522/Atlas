@@ -3,7 +3,7 @@ import CoreGraphics
 
 /// A pinch is multiplicative. Integrating its logarithm makes the response
 /// symmetric in both directions, independent of the current camera zoom.
-struct PhonePinchMotion {
+struct MapPinchMotion {
     private struct Glide {
         let start: TimeInterval
         let origin: MapCamera
@@ -52,7 +52,7 @@ struct PhonePinchMotion {
     }
 
     mutating func track(scale: CGFloat, velocity: CGFloat, midpoint: CGPoint, at time: TimeInterval,
-                        camera: MapCamera, limits: PhoneCameraLimits, reduced: Bool) -> MapCamera {
+                        camera: MapCamera, limits: MapCameraLimits, reduced: Bool) -> MapCamera {
         guard isTracking, scale.isFinite, scale > 0, midpoint.x.isFinite, midpoint.y.isFinite else { return camera }
         let delta = log(scale) - log(lastScale)
         lastScale = scale
@@ -126,7 +126,7 @@ struct PhonePinchMotion {
         spring = Return(start: time, offset: stretch, speed: max(-cap, min(cap, initial)))
     }
 
-    mutating func advance(to time: TimeInterval, camera: MapCamera, limits: PhoneCameraLimits) -> MapCamera {
+    mutating func advance(to time: TimeInterval, camera: MapCamera, limits: MapCameraLimits) -> MapCamera {
         var next = camera
         if let flight = glide {
             let dt = max(0, time - flight.start)
@@ -165,16 +165,16 @@ struct PhonePinchMotion {
 
 /// Extra longitude is real, wrapped map content behind the two screen edges.
 /// Only the map's layer tree responds to pressure. The glass controls stay still.
-struct PhoneMapPresentation {
+struct MapPresentation {
     let view: MapViewport
     let transform: CGAffineTransform
 
-    init(viewport: MapViewport, pinch: PhonePinchMotion, pull: CGFloat) {
+    init(viewport: MapViewport, pinch: MapPinchMotion, pull: CGFloat) {
         let size = viewport.size
         let scale = exp(pinch.stretch)
         let scaleY = max(1, scale)
         if pinch.stretch < 0 {
-            let padding = ceil(size.width * expm1(PhonePinchMotion.lowerAllowance)) + 1
+            let padding = ceil(size.width * expm1(MapPinchMotion.lowerAllowance)) + 1
             let expanded = CGSize(width: size.width + 2 * padding, height: size.height)
             let base = MapViewport(size: expanded, camera: MapCamera()).baseScale
             var adjusted = viewport.camera

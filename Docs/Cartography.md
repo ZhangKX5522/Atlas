@@ -1,11 +1,11 @@
 # 图集的制图与回放
 
-Atlas 的地图在原生 AppKit 视图中用 Core Graphics 绘制。世界概览使用两张随包的地形底图、独立的可选行政区矢量图层和实时生成的旅行路线。每张底图都由同一份真实地理边界生成，包含的旅行记录为零。缩放到区域后，程序按视口剔除不可见多边形并使用更细的边界。旅行坐标、备注、行程和已到访状态只来自用户的本地资料库。
+Atlas 的 AppKit 和 UIKit 视图共用 Core Animation 底图、足迹、路线与地名图层。拖动和镜头回放时复用已有图层，新进入视野的细节瓦片由后台绘制，加载期间使用随包地形底图或已有瓦片。两套底图都由同一份真实地理边界生成。旅行坐标、备注、行程和已到访状态只来自用户的本地资料库。
 
 ## 投影与操作
 
-- 世界地图使用 Patterson 圆柱投影。经度在水平方向连续，纬度经多项式投影，鼠标定位时通过单调二分反算。首屏展示完整的一圈经度，优先给有人居住的纬度留出空间。「查看世界全图」可同时看到两极。全图画幅外的留白避免大陆重复出现。[投影论文](https://doi.org/10.14714/CP78.1270)
-- 自由拖动、触控板双指平移、捏合缩放，或在鼠标指针处滚轮缩放。在地图获得键盘焦点后，方向键平移，加减键缩放，数字零回到全图。放大时经纬网会随比例尺切换。
+- 世界地图使用 Patterson 圆柱投影。经度在水平方向连续，纬度经多项式投影，鼠标定位时通过单调二分反算。最低倍率随窗口高度变化，两极贴住上下边缘，此时只能水平平移。窄窗口可左右拖动浏览全球。[投影论文](https://doi.org/10.14714/CP78.1270)
+- Mac 支持鼠标拖动、触控板双指平移和捏合，也可用滚轮或按住 ⌘ 滚动缩放。缩放锚点在 Mac 上取事件的指针位置，在 iPhone 上取双指中心。两端共用速度衰减、极区阻力、缩放回弹与限位计算。地图获得键盘焦点后，方向键平移，加减键缩放，数字零回到全图。放大时经纬网会随比例尺切换。
 - 单击选择区域，双击聚焦。中国大陆进入区域比例尺后可直接选择地级行政区；较小行政区和岛国也能通过地点搜索聚焦。比例尺按当前中心纬度估算水平方向的实地距离。
 - 没有旅行记录时呈现完整地形。已有足迹时，打开地图会定位到到访区域。城市聚焦会包住该行政区的所有多边形。国家聚焦取地名代表点附近的主要陆块，海外属地仍按来源图层的归属一同着色。
 - 「定位所有足迹」采用环形最小经度包围框，处理日期线两侧的地点。搜索具体城市时，镜头移到该城市坐标，在地图上标注名称。
@@ -18,8 +18,8 @@ Atlas 的地图在原生 AppKit 视图中用 Core Graphics 绘制。世界概览
 | 陆地 | #6E8790 | #F0EAD7 |
 | 国界 | #344E59 | #ABAA98 |
 | 到访填色 | #D7AB68 | #B0763D |
-| 到访边缘 | #F5D59C | #714723 |
-| 选中描边 | #F3E7BB | #5A4C27 |
+| 到访边缘 | #F5D59C | #674422 |
+| 选中描边 | #FFECC5 | #53421B |
 | 经纬线母色 | #80A8B6，透明叠印 | #698788，透明叠印 |
 
 海洋标签采用衬线斜体，陆地标签按比例尺从大陆名切换到国家名、中国行政区名。标签间做碰撞检测。海图指北针固定朝向正北。路线用细的彩色线芯与深色衬线，节点用小圆环，只承担到达点、出发点和播放进度的提示。区域填色独立于节点显示。图纸按钮独立保存配色，用户可在任何系统外观下选蓝色或纸色。
@@ -61,6 +61,6 @@ curl -fL https://naturalearth.s3.amazonaws.com/50m_raster/SR_50M.zip -o /tmp/atl
 curl -fL https://naturalearth.s3.amazonaws.com/10m_physical/ne_10m_bathymetry_K_200.zip -o /tmp/atlas-physical/K200.zip
 curl -fL https://naturalearth.s3.amazonaws.com/10m_physical/ne_10m_bathymetry_H_3000.zip -o /tmp/atlas-physical/H3000.zip
 python3 Tools/Cartography/make_relief.py /tmp/atlas-physical/SR_50M.zip /tmp/atlas-physical/K200.zip /tmp/atlas-physical/H3000.zip Atlas/Resources/AtlasRelief.png
-swiftc -O -swift-version 6 Atlas/Geography/*.swift Atlas/Map/MapGeometry.swift Atlas/Map/MapPlate.swift Tools/Cartography/make_overviews.swift -o /tmp/atlas-physical/build-plates
+swiftc -O -swift-version 6 Atlas/Geography/*.swift Atlas/Map/MapGeometry.swift Atlas/Map/MapInks.swift Atlas/Map/MapPlate.swift Tools/Cartography/make_overviews.swift -o /tmp/atlas-physical/build-plates
 /tmp/atlas-physical/build-plates
 ```

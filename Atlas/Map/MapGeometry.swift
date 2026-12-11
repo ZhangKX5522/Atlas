@@ -239,6 +239,20 @@ struct MapViewport {
         max(0.01, min(size.width / 360, size.height / (2 * AtlasProjection.polarY)))
     }
     var scale: Double { baseScale * camera.zoom }
+
+    /// Frame Eurasia on a narrow sheet and fill the full width on a wide display.
+    var openingCamera: MapCamera {
+        let fitted = max(size.width / 360, size.height / (2 * AtlasProjection.polarY))
+        let x = max(0, 1 - size.width / (360 * fitted)) * 116
+        return MapCamera(center: CGPoint(x: x, y: -6), zoom: fitted / baseScale)
+    }
+
+    func guideZoom(for leg: AtlasRouteLeg) -> Double {
+        let fitted = min(size.width * 0.78 / max(8, leg.bounds.width),
+                         size.height * 0.52 / max(8, leg.bounds.height))
+        return min(50, max(1.7, fitted / baseScale))
+    }
+
     var extent: CGRect {
         CGRect(x: camera.center.x - size.width / (2 * scale), y: camera.center.y - size.height / (2 * scale),
                width: size.width / scale, height: size.height / scale)

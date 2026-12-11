@@ -2,47 +2,21 @@ import AppKit
 import ImageIO
 
 @MainActor
-struct MapInks {
-    let ocean, land, border, visited, visitEdge, selected, latitude, text, oceanText, landText, visitedText: NSColor
-    let paper: Bool
-    init(paper: Bool) {
-        self.paper = paper
-        func ink(_ night: UInt32, _ day: UInt32) -> NSColor {
-            let value = paper ? day : night
-            return NSColor(srgbRed: Double((value >> 16) & 255) / 255,
-                           green: Double((value >> 8) & 255) / 255,
-                           blue: Double(value & 255) / 255, alpha: 1)
-        }
-        ocean = ink(0x1b3442, 0xd7e1df)
-        land = ink(0x6e8790, 0xf0ead7)
-        border = ink(0x344e59, 0xabaa98)
-        visited = ink(0xd7ab68, 0xb0763d)
-        visitEdge = ink(0xf5d59c, 0x714723)
-        selected = ink(0xf3e7bb, 0x5a4c27)
-        latitude = ink(0x80a8b6, 0x698788)
-        text = ink(0xe7e9de, 0x283d42)
-        oceanText = ink(0xabc5ca, 0x3c5d66)
-        landText = ink(0x071c22, 0x585b4d)
-        visitedText = ink(0x19130e, 0x19130e)
-    }
-
-    func routeColor(id: String) -> NSColor {
-        let tones: [UInt32] = paper ? [0xa94932,0x286964,0x775b93,0x8b642b] : [0xffcb80,0x9fdfd8,0xe0b8e1,0xf3b4a6]
-        let hash = id.utf8.reduce(UInt32(2166136261)) { ($0 ^ UInt32($1)) &* 16777619 }
-        let rgb = tones[Int(hash % UInt32(tones.count))]
-        return NSColor(srgbRed: Double((rgb >> 16) & 255) / 255, green: Double((rgb >> 8) & 255) / 255,
-                       blue: Double(rgb & 255) / 255, alpha: 1)
-    }
-}
-
-@MainActor
 final class MapPlate {
-    struct Shape {
+    // Core Graphics does not annotate CGPath as Sendable. Keep an immutable
+    // copy only, shared read-only between the tile actor and AppKit printing.
+    struct Shape: @unchecked Sendable {
         let path: CGPath
         let bounds: CGRect
+
+        init?(_ drawing: CGMutablePath) {
+            guard !drawing.isEmpty, let snapshot = drawing.copy() else { return nil }
+            path = snapshot
+            bounds = snapshot.boundingBoxOfPath
+        }
     }
 
-    struct Feature {
+    struct Feature: Sendable {
         let region: GeoRegion
         let coarse: [Shape]
         let fine: [Shape]
@@ -58,8 +32,7 @@ final class MapPlate {
                         path.addLines(between: vertices)
                         path.closeSubpath()
                     }
-                    guard !path.isEmpty else { return nil }
-                    return Shape(path: path, bounds: path.boundingBoxOfPath)
+                    return Shape(path)
                 }
             }
             self.fine = makeShapes(region.polygons)
@@ -146,7 +119,7 @@ final class MapPlate {
         }
     }
 
-    private var worldBox: CGRect {
+    var world: CGRect {
         CGRect(x: -180, y: -AtlasProjection.polarY, width: 360, height: AtlasProjection.polarY * 2)
     }
 
@@ -159,7 +132,7 @@ final class MapPlate {
     }
 
     /// The full plate is cached once per ink set. Zoomed-in viewports use culled vector paths.
-    private func worldImage(_ inks: MapInks) -> CGImage? {
+    func worldImage(_ inks: MapInks) -> CGImage? {
         if let cachedWorld, cachedWorld.paper == inks.paper { return cachedWorld.image }
         let name = inks.paper ? "AtlasPaperPlate" : "AtlasBluePlate"
         let url = bundle.url(forResource: name, withExtension: "png")
@@ -177,21 +150,21 @@ final class MapPlate {
     /// Used by the geographic asset build and as a recovery path for a missing overview print.
     func makeOverview(_ inks: MapInks) -> CGImage? {
         let width = 2400
-        let height = Int((Double(width) * worldBox.height / 360).rounded())
+        let height = Int((Double(width) * world.height / 360).rounded())
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
                                       bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         context.translateBy(x: CGFloat(width) / 2, y: CGFloat(height) / 2)
         let scale = Double(width) / 360
-        context.scaleBy(x: scale, y: -Double(height) / worldBox.height)
+        context.scaleBy(x: scale, y: -Double(height) / world.height)
         context.setLineJoin(.round)
         for feature in countries {
-            fill(feature, in: context, visible: worldBox, fine: true,
+            fill(feature, in: context, visible: world, fine: true,
                  fill: inks.land, stroke: inks.border, width: 0.65 / scale)
         }
         if let relief {
             context.setAlpha(0.95)
-            paintImage(relief, area: worldBox, in: context)
+            paintImage(relief, area: world, in: context)
         }
         return context.makeImage()
     }
@@ -207,7 +180,7 @@ final class MapPlate {
         return features
     }
 
-    private func visitFeatures(for ids: Set<String>) -> [Feature] {
+    func visitFeatures(for ids: Set<String>) -> [Feature] {
         if let sortedVisited, sortedVisited.ids == ids { return sortedVisited.features }
         let ordered = countries.filter { ids.contains($0.region.id) } + prefectures.filter { ids.contains($0.region.id) }
         sortedVisited = (ids, ordered)
@@ -216,18 +189,18 @@ final class MapPlate {
 
     private func visitsImage(ids: Set<String>, inks: MapInks, striped: Bool) -> CGImage? {
         if let cachedVisits, cachedVisits.ids == ids && cachedVisits.paper == inks.paper, cachedVisits.hatch == striped { return cachedVisits.image }
-        let width = 1800, height = Int((Double(width) * worldBox.height / 360).rounded())
+        let width = 1800, height = Int((Double(width) * world.height / 360).rounded())
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
                                       bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let scale = Double(width) / 360
         context.translateBy(x: Double(width)/2, y: Double(height)/2)
-        context.scaleBy(x: scale, y: -Double(height)/worldBox.height)
+        context.scaleBy(x: scale, y: -Double(height)/world.height)
         context.setLineJoin(.round)
         for feature in visitFeatures(for: ids) {
-            fill(feature, in: context, visible: worldBox, fine: false,
+            fill(feature, in: context, visible: world, fine: false,
                  fill: inks.visited, stroke: inks.visitEdge, width: 0.65/scale)
-            if striped { hatch(feature, in: context, visible: worldBox, fine: false, scale: scale) }
+            if striped { hatch(feature, in: context, visible: world, fine: false, scale: scale) }
         }
         guard let image = context.makeImage() else { return nil }
         cachedVisits = (ids, inks.paper, striped, image)
@@ -240,7 +213,7 @@ final class MapPlate {
                      export: AtlasExportScope? = nil) {
         ctx.setFillColor(inks.ocean.cgColor)
         ctx.fill(CGRect(origin: .zero, size: view.size))
-        guard let copies = view.copies(of: worldBox) else { return }
+        guard let copies = view.copies(of: world) else { return }
         let zoom = view.camera.zoom
         let overview = export == nil && (zoom < 2.2 || (moving && zoom < 12))
         let printImage = overview ? worldImage(inks) : nil
@@ -263,7 +236,7 @@ final class MapPlate {
             ctx.setLineJoin(.round)
             if let printImage {
                 ctx.interpolationQuality = moving ? .low : .high
-                paintImage(printImage, area: worldBox, in: ctx)
+                paintImage(printImage, area: world, in: ctx)
             } else {
                 for feature in countries {
                     fill(feature, in: ctx, visible: localVisible, fine: export != nil || zoom > 3,
@@ -272,14 +245,14 @@ final class MapPlate {
                 if let relief, zoom < 10 {
                     ctx.saveGState()
                     ctx.setAlpha(min(0.9, max(0, (10 - zoom) / 4)))
-                    paintImage(relief, area: worldBox, in: ctx)
+                    paintImage(relief, area: world, in: ctx)
                     ctx.restoreGState()
                 }
             }
             if let visitPrint {
                 ctx.saveGState()
                 ctx.setAlpha(broadChange ? fillAmounts.values.min() ?? 1 : 1)
-                paintImage(visitPrint, area: worldBox, in: ctx)
+                paintImage(visitPrint, area: world, in: ctx)
                 ctx.restoreGState()
             }
             for feature in liveFeatures {

@@ -1,18 +1,96 @@
+#if os(iOS)
 import UIKit
+private typealias InkColor = UIColor
+private typealias InkFont = UIFont
+typealias PhoneChartRoute = MapChartRoute
+typealias PhoneMapInkLayer = MapInkLayer
+#else
+import AppKit
+private typealias InkColor = NSColor
+private typealias InkFont = NSFont
+#endif
+
+struct MapChartRoute {
+    let drawing: AtlasRouteDrawing
+    let lines: [CGPath]
+    private let distances: [[CGFloat]]
+
+    init(_ route: AtlasRoute) {
+        self.init(AtlasRouteDrawing(route))
+    }
+
+    init(_ drawing: AtlasRouteDrawing) {
+        self.drawing = drawing
+        // CAShapeLayer trims by projected path length; the camera follows spherical samples.
+        distances = drawing.legs.map { leg in
+            var cumulative: [CGFloat] = [0]
+            for (a, b) in zip(leg.points, leg.points.dropFirst()) {
+                cumulative.append(cumulative[cumulative.count - 1] + hypot(b.x - a.x, b.y - a.y))
+            }
+            return cumulative
+        }
+        lines = drawing.legs.map { leg in
+            let path = CGMutablePath()
+            path.addLines(between: leg.points)
+            return path
+        }
+    }
+
+    func strokeEnd(leg: Int, fraction: Double) -> CGFloat {
+        let lengths = distances[leg]
+        guard let total = lengths.last, total > 0 else { return 1 }
+        let index = min(1, max(0, fraction)) * Double(lengths.count - 1)
+        let lower = Int(index)
+        let end = lengths[min(lower + 1, lengths.count - 1)]
+        return (lengths[lower] + (end - lengths[lower]) * (index - Double(lower))) / total
+    }
+}
+
+enum MapInkLayout {
+    static func gridLines(in view: MapViewport, vertical: (CGFloat) -> Void, horizontal: (CGFloat) -> Void) {
+        let step = [0.05,0.1,0.25,0.5,1,2,5,10,15,30,45,60,90].first { $0 * view.scale >= 56 } ?? 90
+        let extent = view.extent
+        for x in stride(from: ceil(extent.minX / step) * step, through: extent.maxX, by: step) {
+            vertical(view.screen(CGPoint(x: x, y: 0)).x)
+        }
+        let north = AtlasProjection.unproject(CGPoint(x: 0, y: max(-AtlasProjection.polarY, extent.minY)))?.latitude ?? 90
+        let south = AtlasProjection.unproject(CGPoint(x: 0, y: min(AtlasProjection.polarY, extent.maxY)))?.latitude ?? -90
+        for lat in stride(from: ceil(south / step) * step, through: north, by: step) {
+            horizontal(view.screen(CGPoint(x: 0, y: -AtlasProjection.northing(lat))).y)
+        }
+    }
+
+    static let worldLabels: [(String,Double,Double,Bool)] = [
+        ("EUROPE",22,53,false), ("ASIA",85,49,false), ("AFRICA",20,6,false),
+        ("N. AMERICA",-103,47,false), ("S. AMERICA",-61,-13,false), ("OCEANIA",135,-24,false),
+        ("Pacific Ocean",-143,-7,true), ("Atlantic Ocean",-39,22,true), ("Indian Ocean",72,-22,true)]
+
+    static func labelBox(at p: CGPoint, size: CGSize, badge: Bool, safe: CGRect, taken: [CGRect]) -> CGRect? {
+        let candidates = badge ? [CGPoint(x: p.x, y: p.y - size.height/2 - 8),
+                                  CGPoint(x: p.x, y: p.y + size.height/2 + 8),
+                                  CGPoint(x: p.x + size.width/2 + 8, y: p.y),
+                                  CGPoint(x: p.x - size.width/2 - 8, y: p.y)] : [p]
+        for center in candidates {
+            let box = CGRect(x: center.x-size.width/2, y: center.y-size.height/2, width: size.width, height: size.height)
+            if safe.contains(box), !taken.contains(where: { $0.intersects(box.insetBy(dx: -4, dy: -3)) }) { return box }
+        }
+        return nil
+    }
+}
 
 /// Screen-space type, graticules and journey ink. A camera move updates retained layer
 /// positions. The standalone print renderer still draws into its native-resolution context.
 @MainActor
-final class PhoneMapInkLayer: CALayer {
+final class MapInkLayer: CALayer {
     private let grid = CALayer()
     private let routes = CALayer()
     private let labels = CALayer()
     private var gridLines: [CALayer] = []
     private var journeys: [String: JourneyInk] = [:]
-    private let lettering = MapLettering()
+    private let lettering = MapGlyphLayout()
 
-    func update(view: MapViewport, plate: PhoneChartPlate, ink: PhoneChartInk, visited: Set<String>,
-                drawings: [PhoneChartRoute], playing: String?, progress: (leg: Int, fraction: Double)?,
+    func update(view: MapViewport, plate: MapPlate, ink: MapInks, visited: Set<String>,
+                drawings: [MapChartRoute], playing: String?, progress: (leg: Int, fraction: Double)?,
                 time: Double, priority: [AtlasRouteStop], obstacles: [CGRect],
                 fontScale: CGFloat, displayScale: CGFloat) {
         CATransaction.begin()
@@ -43,7 +121,7 @@ final class PhoneMapInkLayer: CALayer {
             line.isHidden = false
             count += 1
         }
-        PhoneChartArtwork.gridLines(in: view) { x in
+        MapInkLayout.gridLines(in: view) { x in
             gridLine(CGRect(x: x - 0.275, y: clip.minY, width: 0.55, height: clip.height))
         } horizontal: { y in
             gridLine(CGRect(x: clip.minX, y: y - 0.275, width: clip.width, height: 0.55))
@@ -84,7 +162,7 @@ private final class JourneyInk {
     private var strokes: [Copy: RouteStroke] = [:]
     private var dots: [CALayer] = []
     private var style: Bool?
-    private var tone = UIColor.clear
+    private var tone = InkColor.clear
 
     init() {
         layer.anchorPoint = .zero
@@ -94,7 +172,7 @@ private final class JourneyInk {
         nodes.anchorPoint = .zero
     }
 
-    func update(chart: PhoneChartRoute, view: MapViewport, ink: PhoneChartInk,
+    func update(chart: MapChartRoute, view: MapViewport, ink: MapInks,
                 active: (leg: Int, fraction: Double)?, dim: Bool, time: Double, displayScale: CGFloat) {
         let area = CGRect(origin: .zero, size: view.size)
         layer.frame = area
@@ -188,7 +266,7 @@ private final class RouteStroke {
     }
 
     func update(path: CGPath, view: MapViewport, copy: Int, end: CGFloat, active: Bool,
-                ink: PhoneChartInk, tone: UIColor, displayScale: CGFloat) {
+                ink: MapInks, tone: InkColor, displayScale: CGFloat) {
         let offset = CGFloat(copy) * 360
         let extent = view.extent.offsetBy(dx: -offset, dy: 0)
         let ratio = view.scale / referenceScale
@@ -222,18 +300,18 @@ private final class RouteStroke {
 }
 
 @MainActor
-private final class MapLettering {
+private final class MapGlyphLayout {
     private enum Style: Hashable { case stop, country, visited, continent, ocean }
     private struct Key: Hashable { let title: String; let style: Style }
     private struct RegionLabel {
-        let feature: PhoneChartPlate.Feature
+        let feature: MapPlate.Feature
         let center: CGPoint
-        init(_ feature: PhoneChartPlate.Feature) {
+        init(_ feature: MapPlate.Feature) {
             self.feature = feature
             center = AtlasProjection.project(feature.region.center)
         }
     }
-    private weak var source: PhoneChartPlate?
+    private weak var source: MapPlate?
     private var countries: [RegionLabel] = []
     private var regional: [RegionLabel] = []
     private var nearby: [RegionLabel] = []
@@ -247,7 +325,7 @@ private final class MapLettering {
     private var glyphs: [Key: Glyph] = [:]
     private var slots: [LabelSlot] = []
 
-    func update(on layer: CALayer, view: MapViewport, plate: PhoneChartPlate, ink: PhoneChartInk, visited: Set<String>,
+    func update(on layer: CALayer, view: MapViewport, plate: MapPlate, ink: MapInks, visited: Set<String>,
                 priority: [AtlasRouteStop], obstacles: [CGRect], fontScale: CGFloat, displayScale: CGFloat) {
         if source !== plate {
             source = plate
@@ -273,8 +351,8 @@ private final class MapLettering {
             if let cached = glyphs[key] {
                 glyph = cached
             } else {
-                let font: UIFont
-                let color: UIColor
+                let font: InkFont
+                let color: InkColor
                 switch style {
                 case .stop: font = .systemFont(ofSize: 12 * fontScale, weight: .semibold); color = ink.text
                 case .country, .visited:
@@ -282,14 +360,14 @@ private final class MapLettering {
                     color = style == .visited ? .black : ink.landLabel
                 case .continent: font = .systemFont(ofSize: 10 * fontScale, weight: .semibold); color = ink.landLabel
                 case .ocean:
-                    font = UIFont(name: "Georgia-Italic", size: 12 * fontScale) ?? .systemFont(ofSize: 12 * fontScale, weight: .semibold)
+                    font = InkFont(name: "Georgia-Italic", size: 12 * fontScale) ?? .systemFont(ofSize: 12 * fontScale, weight: .semibold)
                     color = ink.seaLabel
                 }
                 glyph = Glyph(name: name, badge: style == .stop, font: font, color: color, ink: ink,
                               widthLimit: maxWidth, scale: displayScale)
                 glyphs[key] = glyph
             }
-            guard let box = PhoneChartArtwork.labelBox(at: point, size: glyph.size, badge: glyph.badge, safe: safe, taken: taken)
+            guard let box = MapInkLayout.labelBox(at: point, size: glyph.size, badge: glyph.badge, safe: safe, taken: taken)
             else { return }
             if slots.count == count {
                 let slot = LabelSlot()
@@ -305,7 +383,7 @@ private final class MapLettering {
             label(stop.name, view.nearestScreen(AtlasProjection.project(stop.coordinate)), .stop)
         }
         if view.scale < 9 {
-            for (name, longitude, latitude, ocean) in PhoneChartArtwork.worldLabels {
+            for (name, longitude, latitude, ocean) in MapInkLayout.worldLabels {
                 let point = AtlasProjection.project(GeoPoint(longitude: longitude, latitude: latitude))
                 label(name, view.nearestScreen(point), ocean ? .ocean : .continent)
             }
@@ -334,11 +412,11 @@ private final class Glyph {
     let name: NSString
     let size: CGSize
     let badge: Bool
-    let ink: PhoneChartInk
+    let ink: MapInks
     let scale: CGFloat
     private let attributes: [NSAttributedString.Key: Any]
 
-    init(name: String, badge: Bool, font: UIFont, color: UIColor, ink: PhoneChartInk, widthLimit: CGFloat, scale: CGFloat) {
+    init(name: String, badge: Bool, font: InkFont, color: InkColor, ink: MapInks, widthLimit: CGFloat, scale: CGFloat) {
         self.name = name as NSString
         self.badge = badge
         self.ink = ink
@@ -347,28 +425,40 @@ private final class Glyph {
         paragraph.alignment = .center
         paragraph.lineBreakMode = .byTruncatingTail
         attributes = [.font: font, .foregroundColor: color, .paragraphStyle: paragraph]
+        #if os(iOS)
+        let lineHeight = font.lineHeight
+        #else
+        let lineHeight = max(font.ascender - font.descender + font.leading, self.name.size(withAttributes: attributes).height)
+        #endif
         size = CGSize(width: min(ceil(self.name.size(withAttributes: attributes).width), widthLimit) + (badge ? 15 : 2),
-                      height: ceil(font.lineHeight) + (badge ? 5 : 1))
+                      height: ceil(lineHeight) + (badge ? 5 : 1))
     }
 
     lazy var bitmap: CGImage? = {
+        #if os(iOS)
         let format = UIGraphicsImageRendererFormat()
         format.opaque = false
         format.scale = scale
         format.preferredRange = .standard
         return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
-            let box = CGRect(origin: .zero, size: size)
-            if badge {
-                let ctx = renderer.cgContext
-                ctx.setLineWidth(0.8)
-                ctx.setFillColor(ink.sea.withAlphaComponent(0.96).cgColor)
-                ctx.setStrokeColor(ink.text.withAlphaComponent(0.68).cgColor)
-                ctx.addPath(CGPath(roundedRect: box.insetBy(dx: 0.4, dy: 0.4), cornerWidth: 6, cornerHeight: 6, transform: nil))
-                ctx.drawPath(using: .fillStroke)
-            }
-            name.draw(in: box.insetBy(dx: badge ? 5 : 0, dy: badge ? 2 : 0), withAttributes: attributes)
+            draw(in: renderer.cgContext)
         }.cgImage
+        #else
+        return MacMapLayers.bitmap(size: size, scale: scale, draw: draw)
+        #endif
     }()
+
+    private func draw(in ctx: CGContext) {
+        let box = CGRect(origin: .zero, size: size)
+        if badge {
+            ctx.setLineWidth(0.8)
+            ctx.setFillColor(ink.sea.withAlphaComponent(0.96).cgColor)
+            ctx.setStrokeColor(ink.text.withAlphaComponent(0.68).cgColor)
+            ctx.addPath(CGPath(roundedRect: box.insetBy(dx: 0.4, dy: 0.4), cornerWidth: 6, cornerHeight: 6, transform: nil))
+            ctx.drawPath(using: .fillStroke)
+        }
+        name.draw(in: box.insetBy(dx: badge ? 5 : 0, dy: badge ? 2 : 0), withAttributes: attributes)
+    }
 }
 
 @MainActor
@@ -388,7 +478,7 @@ private final class LabelSlot {
         pin.cornerRadius = 1.8
     }
 
-    func show(_ glyph: Glyph, box: CGRect, at point: CGPoint, ink: PhoneChartInk) {
+    func show(_ glyph: Glyph, box: CGRect, at point: CGPoint, ink: MapInks) {
         layer.isHidden = false
         layer.frame = box
         if self.glyph !== glyph {

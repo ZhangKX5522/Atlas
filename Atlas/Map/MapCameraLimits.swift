@@ -1,7 +1,7 @@
 import CoreGraphics
 
-/// The phone's interactive sheet wraps in longitude and ends exactly at the projected poles.
-struct PhoneCameraLimits {
+/// The interactive map wraps in longitude and ends exactly at the projected poles.
+struct MapCameraLimits {
     let size: CGSize
     private let baseScale: Double
     let minimumZoom: Double
@@ -53,7 +53,7 @@ struct PhoneCameraLimits {
     }
 
     func resized(_ camera: MapCamera, from oldSize: CGSize) -> MapCamera {
-        let oldLimit = PhoneCameraLimits(size: oldSize).minimumZoom
+        let oldLimit = MapCameraLimits(size: oldSize).minimumZoom
         var target = camera
         target.zoom = (camera.zoom / oldLimit) * minimumZoom
         return constrained(target)

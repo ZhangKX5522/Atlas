@@ -3,7 +3,7 @@ import CoreGraphics
 
 /// Touch and coast distances are in screen points. Only the final displacement is
 /// converted to projected degrees, so a flick feels the same at every map scale.
-struct PhonePanMotion {
+struct MapPanMotion {
     private struct Coast {
         let direction: CGPoint
         let speed: CGFloat
@@ -70,7 +70,7 @@ struct PhonePanMotion {
     /// target rather than interpolating per event keeps the response independent
     /// of touch sample frequency. Reversals take control immediately.
     mutating func track(translation: CGPoint, velocity: CGPoint, at time: TimeInterval,
-                        camera: MapCamera, limits: PhoneCameraLimits, reduced: Bool) -> MapCamera {
+                        camera: MapCamera, limits: MapCameraLimits, reduced: Bool) -> MapCamera {
         guard isTracking else { return camera }
         let allowsLatitude = camera.zoom > limits.minimumZoom
         let dx = translation.x - previousTranslation.x
@@ -105,15 +105,15 @@ struct PhonePanMotion {
     }
 
     mutating func release(velocity: CGPoint, at time: TimeInterval, camera: MapCamera,
-                          limits: PhoneCameraLimits, reduced: Bool) {
+                          limits: MapCameraLimits, reduced: Bool) {
         guard isTracking else { return }
         isTracking = false
         if reduced {
-            self = PhonePanMotion()
+            self = MapPanMotion()
             return
         }
         lastUpdate = time
-        // UIKit may report zero on lift in the last sample of a fast stroke.
+        // The final event of a fast stroke can report zero velocity.
         // A finger held still wins over that history, even after a very fast swipe.
         let idle = max(0, time - lastMovement)
         let freshness = min(1, max(0, (0.09 - idle) / 0.055))
@@ -130,7 +130,7 @@ struct PhonePanMotion {
         if coast != nil { lag = .zero }
     }
 
-    mutating func advance(to time: TimeInterval, camera: MapCamera, limits: PhoneCameraLimits) -> MapCamera {
+    mutating func advance(to time: TimeInterval, camera: MapCamera, limits: MapCameraLimits) -> MapCamera {
         guard time > lastUpdate else { return camera }
         let dt = time - lastUpdate
         lastUpdate = time
@@ -153,7 +153,7 @@ struct PhonePanMotion {
         return move(camera, by: CGPoint(x: old.x - lag.x, y: old.y - lag.y), limits: limits)
     }
 
-    private mutating func move(_ camera: MapCamera, by shift: CGPoint, limits: PhoneCameraLimits) -> MapCamera {
+    private mutating func move(_ camera: MapCamera, by shift: CGPoint, limits: MapCameraLimits) -> MapCamera {
         guard shift.y != 0, camera.zoom > limits.minimumZoom else {
             return limits.panned(camera, by: CGPoint(x: shift.x, y: 0))
         }
