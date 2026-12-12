@@ -2,6 +2,22 @@ import XCTest
 @testable import Atlas
 
 final class JournalPresentationTests: XCTestCase {
+    func testYearScrubberSeparatesYearsAndRetainsRepeatVisits() throws {
+        let visits = try ["2025-12-31","2026-01-01","2026-02-01","2026-12-31"].enumerated().map { i, date in
+            var visit = Visit()
+            visit.arrival = try XCTUnwrap(EditorCalendar.parse(date))
+            visit.regionID = i == 3 ? "FRA" : "JPN"
+            return visit
+        }
+        let index = JournalIndex(visits: visits)
+        XCTAssertEqual(index.through(year: 2025, month: 12).count, 1)
+        XCTAssertEqual(index.through(year: 2026, month: 11).count, 2)
+        XCTAssertEqual(index.through(year: 2026, month: 11).regions, ["JPN"])
+        XCTAssertEqual(index.through(year: 2026, month: 12).regions, ["JPN","FRA"])
+        XCTAssertEqual(index.through(year: 2026, month: 2).latest?.id, visits[2].id)
+        XCTAssertNil(index.through(year: 2027, month: 1).latest)
+    }
+
     func testCoverIsAStationMapAndNeverBuildsOrPlaysAnItinerary() throws {
         let places = [
             GeoPoint(longitude: 175, latitude: 54),

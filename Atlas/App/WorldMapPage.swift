@@ -35,11 +35,13 @@ struct WorldMapPage: View {
                              })
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
+                        Button {state.contents=true} label:{Label("目录",systemImage:"book.closed").padding(.horizontal,14).frame(height:35)}
+                            .buttonStyle(.plain).atlasGlass(radius:18,interactive:true).padding(.leading,72).accessibilityIdentifier("contents.open")
                         chartMenu.atlasMapObstacle("chart-menu")
                         Spacer(minLength: 0)
                         AtlasWindowActions(state: state, section: .map, onChart: true)
                             .atlasMapObstacle("window-actions")
-                    }.foregroundStyle(.primary)
+                    }.overlay {if bounds.size.width>980 {Text("Atlas").font(.custom("Baskerville",size:30)).foregroundStyle(lettering).allowsHitTesting(false)}}.foregroundStyle(.primary)
                         .environment(\.colorScheme, paper ? .light : .dark)
                         .padding(.horizontal, 20).padding(.top, 17)
                     Spacer(minLength: 0)
@@ -52,6 +54,12 @@ struct WorldMapPage: View {
                         Spacer(minLength: 0)
                     }
                     .padding(.leading, 24).padding(.bottom, bounds.size.height < 650 ? 59 : 68)
+                }
+            }
+            .overlay(alignment:.bottom){
+                if route==nil && bounds.size.width>960 {
+                    Button {state.navigate(.journeys)} label:{Label("翻阅手记",systemImage:"books.vertical").padding(.horizontal,18).frame(height:40)}
+                    .buttonStyle(.plain).atlasGlass(radius:20,interactive:true).padding(.bottom,18)
                 }
             }
             .coordinateSpace(name: AtlasMapSpace.name)
@@ -109,7 +117,7 @@ struct WorldMapPage: View {
     }
 
     private func placeTitle(_ text: String) -> some View {
-        Text(text).font(.custom("Songti SC", size: 31, relativeTo: .title))
+        Text(text).font(.custom("Songti SC", size: 46, relativeTo: .title))
             .lineLimit(2).multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             .contentTransition(motion.reduced ? .identity : .opacity)

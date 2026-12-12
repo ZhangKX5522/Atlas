@@ -20,7 +20,27 @@ struct PlaceGroup: Identifiable {
     let visits: [Visit]
 }
 
+/// Build once per library revision. Scrubbing only combines up to twelve small sets.
+struct AtlasMonth {
+    var count = 0
+    var latest: Visit?
+    var regions: Set<String> = []
+}
+
 struct JournalIndex {
+    let calendarMonths: [Int: [Int: AtlasMonth]]
+    func through(year: Int, month: Int) -> AtlasMonth {
+        guard let months = calendarMonths[year] else { return AtlasMonth() }
+        var result = AtlasMonth()
+        for m in stride(from: min(12, month), through: 1, by: -1) {
+            guard let bucket = months[m] else { continue }
+            result.count += bucket.count
+            if result.latest == nil { result.latest = bucket.latest }
+            result.regions.formUnion(bucket.regions)
+        }
+        return result
+    }
+
     let timeline: [Visit]
     let visitedIDs: Set<String>
     let countries: [PlaceGroup]
@@ -87,7 +107,19 @@ struct JournalIndex {
             let b = grouped[$1.id]?.first?.arrival ?? $1.createdAt
             return a == b ? $0.id.uuidString < $1.id.uuidString : a > b
         }
-        years = Set(timeline.map { AtlasDates.year($0.arrival) }).sorted(by: >)
+        var monthBuckets: [Int: [Int: AtlasMonth]] = [:]
+        let calendar = AtlasDates.calendar
+        for visit in timeline {
+            let date = calendar.dateComponents([.year, .month], from: visit.arrival)
+            guard let year = date.year, let month = date.month else { continue }
+            if monthBuckets[year]?[month] == nil {
+                monthBuckets[year, default: [:]][month] = AtlasMonth(latest: visit)
+            }
+            monthBuckets[year]?[month]?.count += 1
+            monthBuckets[year]?[month]?.regions.insert(visit.regionID)
+        }
+        calendarMonths = monthBuckets
+        years = monthBuckets.keys.sorted(by: >)
         routes = orderedJourneys.compactMap { journey in
             guard let visits = grouped[journey.id], visits.count > 1 else { return nil }
             return AtlasRoute(

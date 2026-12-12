@@ -48,7 +48,7 @@ struct PhoneMapScreen: View {
                                routes: route.map { [$0] } ?? [],
                                selected: state.selected, paper: paper, reduced: reduce,
                                differentiated: differentiate || contrast == .increased,
-                               active: state.tab == .map && phase == .active && state.sheet == nil,
+                               active: state.tab == .map && !state.contents && phase == .active && state.sheet == nil,
                                fontScale: max(1, labelSize/12), obstacles: obstacles, annotation: localFrame("margin-note"),
                                strongInk: reduceTransparency || contrast == .increased, request: state.mapRequest,
                                onPlace: { place in withAnimation(transition) { state.selected = place } },
@@ -64,6 +64,7 @@ struct PhoneMapScreen: View {
                     .phoneMapFrame("canvas").ignoresSafeArea(.container, edges: .all)
                 VStack(spacing: 0) {
                     HStack(spacing: 8) {
+                        tool("book.closed","图集目录",id:"contents.open"){state.contents=true}.chartGlass(paper:paper)
                         chartMenu(index)
                             .phoneMapFrame("content")
                         Spacer(minLength: 3)
@@ -227,7 +228,7 @@ struct PhoneMapScreen: View {
         } label: {
             HStack(spacing: 7) {
                 Image(systemName: "map")
-                Text("个人地图").font(.callout.weight(.semibold)).lineLimit(1)
+
                 Image(systemName: "chevron.down").font(.caption2.bold())
             }.padding(.horizontal, 13).frame(minHeight: 44).contentShape(Capsule())
         }

@@ -108,7 +108,7 @@ struct JourneyImprint: View {
     @Environment(\.atlasMotion) private var motion
     @Environment(\.isEnabled) private var enabled
 
-    private static let overviewPixels = 1300
+    private static let overviewPixels = 2400
     private static let dayPlate = loadPlate("AtlasPaperPlate")
     private static let nightPlate = loadPlate("AtlasBluePlate")
 
@@ -180,7 +180,10 @@ struct JourneyImprint: View {
             // Projected degrees are measured in points. A Retina screen can exhaust the overview
             // print at a much wider geographic extent than its point dimensions suggest.
             let nativePixelsPerDegree = Double(Self.overviewPixels) / 360
-            let vectorThreshold = nativePixelsPerDegree * 1.25 / max(1, displayScale)
+            // Keep continent-scale jackets on the cached print. Their entire surface animates
+            // with the directory, and replaying tens of thousands of coastline strokes per
+            // frame overwhelms RenderBox. At regional scales retain the vector detail.
+            let vectorThreshold = style == .cover ? 14 : nativePixelsPerDegree * 1.25 / max(1, displayScale)
             context.fill(Path(frame), with: .color(Ink.ocean))
             if extent.width <= 1080, scale < vectorThreshold || catalog == nil,
                let plate = scheme == .dark ? Self.nightPlate : Self.dayPlate {
