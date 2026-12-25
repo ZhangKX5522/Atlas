@@ -2,7 +2,7 @@ import SwiftUI
 
 @MainActor
 final class PhoneState: ObservableObject {
-    enum Tab: Hashable { case map, journal, places, library }
+    enum Tab: Hashable { case map, journal, places, library, year }
     struct Sheet: Identifiable {
         enum Content {
             case search, visit(Visit?, GeoPlace?, UUID?), detail(Visit), journey(Journey?)
@@ -11,8 +11,11 @@ final class PhoneState: ObservableObject {
         let content: Content
     }
 
+    @Published var contents=false
+    @Published var journalMode=0
     @Published var tab: Tab = .map {
         didSet {
+            contents=false
             if oldValue == .map && tab != .map {
                 routeID = nil
                 mapRequest = nil

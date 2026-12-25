@@ -11,6 +11,21 @@ final class AtlasUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["record.new"].waitForExistence(timeout: 20))
     }
+    private func navigate(_ number: Int) {
+        app.activate()
+        let open = app.buttons["contents.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 6))
+        open.click()
+        let row = app.buttons["nav.\(number)"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.click()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5))
+        if number == 1 {
+            let newBook = app.buttons["record.new"]
+            XCTAssertTrue(newBook.waitForExistence(timeout: 4))
+            XCTAssertEqual(newBook.label, "新建旅行", app.debugDescription)
+        }
+    }
     private func evidence(_ name: String) {
         let screenshot = app.windows.firstMatch.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
@@ -46,7 +61,7 @@ final class AtlasUITests: XCTestCase {
         launchLibrary()
         addStop("Paris", resultPrefix: "visit.place.", title: "Paris one")
         addStop("Paris", resultPrefix: "visit.place.", title: "Paris two")
-        app.buttons["nav.2"].click()
+        navigate(2)
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'visit.row.'"))
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 6))
         XCTAssertEqual(rows.count, 2)
@@ -68,7 +83,7 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
         app.terminate()
         app.launch()
-        app.buttons["nav.2"].click()
+        navigate(2)
         XCTAssertTrue(first.waitForExistence(timeout: 6))
         XCTAssertFalse(second.exists)
         XCTAssertEqual(rows.count, 1)
@@ -76,9 +91,7 @@ final class AtlasUITests: XCTestCase {
 
     func testJourneyFromBlankLibraryThroughPlaybackAndRelaunch() throws {
         launchLibrary()
-        let nav = app.buttons["nav.1"]
-        XCTAssertTrue(nav.waitForExistence(timeout: 10))
-        nav.click()
+        navigate(1)
         app.buttons["record.new"].click()
         let title = app.textFields["journey.name"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
@@ -97,7 +110,7 @@ final class AtlasUITests: XCTestCase {
         play.click()
         XCTAssertTrue(app.buttons["map.menu"].waitForExistence(timeout: 8))
         evidence("Journey-playback")
-        app.buttons["nav.2"].click()
+        navigate(2)
         XCTAssertEqual(
             app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'visit.row.'")).count, 3)
         result("visit.row.").click()
@@ -110,7 +123,7 @@ final class AtlasUITests: XCTestCase {
         app.buttons["visit.save"].click()
         app.terminate()
         app.launch()
-        app.buttons["nav.2"].click()
+        navigate(2)
         XCTAssertTrue(
             app.descendants(matching: .any).matching(
                 NSPredicate(format: "label CONTAINS %@", "Paris in spring")
@@ -126,7 +139,7 @@ final class AtlasUITests: XCTestCase {
         launchLibrary()
         addStop("Shanghai", resultPrefix: "visit.place.CN-310000")
         addStop("Japan", resultPrefix: "visit.place.JPN")
-        app.buttons["nav.1"].click()
+        navigate(1)
         app.buttons["record.new"].click()
         let title = app.textFields["journey.name"]
         XCTAssertTrue(title.waitForExistence(timeout: 6))
@@ -165,7 +178,7 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.click()
         XCTAssertTrue(remove.waitForNonExistence(timeout: 6))
-        app.buttons["nav.2"].click()
+        navigate(2)
         let timeline = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'visit.row.'"))
         XCTAssertTrue(timeline.firstMatch.waitForExistence(timeout: 5))
         XCTAssertEqual(timeline.count, 2)
@@ -176,10 +189,10 @@ final class AtlasUITests: XCTestCase {
         XCTAssertTrue(app.buttons["map.menu"].waitForExistence(timeout: 20))
         evidence("World-map-light")
         for i in 1...4 {
-            app.buttons["nav.\(i)"].click()
+            navigate(i)
             XCTAssertTrue(app.windows.firstMatch.exists)
         }
-        app.buttons["nav.0"].click()
+        navigate(0)
         app.buttons["search.open"].click()
         let query = app.textFields["search.query"]
         XCTAssertTrue(query.waitForExistence(timeout: 6))
@@ -192,6 +205,7 @@ final class AtlasUITests: XCTestCase {
         match.click()
         app.buttons["在地图查看"].click()
         XCTAssertTrue(app.buttons["记录此地"].waitForExistence(timeout: 6))
+        app.buttons["contents.open"].click()
         app.buttons["settings.open"].click()
         let motion = app.descendants(matching: .any).matching(identifier: "settings.motion").firstMatch
         XCTAssertTrue(motion.waitForExistence(timeout: 6))

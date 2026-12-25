@@ -142,6 +142,76 @@ final class PhoneLocationTests: XCTestCase {
         XCTAssertEqual(TravelLibrary(directory: library.directory).visits.count, 2)
     }
 
+    private final class ChapterFrameProbe: NSObject {
+        var times: [Double] = []
+        @objc func sample(_ link: CADisplayLink) {times.append(link.timestamp)}
+    }
+
+    func testEditionChaptersOnPhone() async throws {
+        let scene = try await activeMapTestScene()
+        let catalog = try GeoCatalog.load()
+        let defaults = try preferences()
+        let library = library()
+        let manager = TestLocationManager()
+        let discovery = PhoneLocation(catalog: catalog, defaults: defaults, makeManager: { manager })
+        let state = PhoneState()
+        let journey = Journey(name: "初夏，沿海向西")
+        try library.save(journey)
+        for query in ["Tokyo", "Paris"] {
+            let city = try XCTUnwrap(catalog.search(query).first)
+            var visit = Visit()
+            visit.countryID = city.countryID
+            visit.countryName = city.countryName
+            visit.placeName = city.name
+            visit.regionID = city.regionID
+            visit.longitude = city.coordinate.longitude
+            visit.latitude = city.coordinate.latitude
+            visit.journeyID = journey.id
+            try library.save(visit)
+        }
+        let root = UIHostingController(rootView: PhoneTabs(catalog:catalog,library:library,state:state,location:discovery)
+            .environment(\.scenePhase, .active).environment(\.colorScheme,.light).defaultAppStorage(defaults))
+        let window = UIWindow(windowScene:scene)
+        window.rootViewController = root
+        window.windowLevel = .normal + 1
+        window.isHidden = false
+        defer {window.isHidden = true; window.rootViewController = nil;discovery.setActive(false)}
+        for label in ["Contents","Book","Annual","Map"] {
+            switch label {
+            case "Contents": state.contents = true
+            case "Book": state.tab = .journal
+            case "Annual": state.tab = .year
+            default: state.tab = .map
+            }
+            try await Task.sleep(for:.milliseconds(1050))
+            let screenshot = UIGraphicsImageRenderer(bounds:window.bounds).image { _ in
+                window.drawHierarchy(in:window.bounds, afterScreenUpdates:true)
+            }
+            let image = XCTAttachment(image:screenshot)
+            image.name = label
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        let probe = ChapterFrameProbe()
+        let link = CADisplayLink(target: probe, selector:#selector(ChapterFrameProbe.sample(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum:60,maximum:60,preferred:60)
+        link.add(to:.main,forMode:.common)
+        defer {link.invalidate()}
+        for target in [PhoneState.Tab.journal, .year, .map, .year, .journal, .map] {
+            state.contents = true
+            try await Task.sleep(for:.milliseconds(420))
+            state.tab = target
+            try await Task.sleep(for:.milliseconds(550))
+        }
+        let gaps = zip(probe.times,probe.times.dropFirst()).map { ($1-$0)*1000 }.sorted()
+        XCTAssertGreaterThan(gaps.count, 20)
+        if gaps.count > 20 {
+            print("ATLAS_PHONE_EDITION callbacks=\(gaps.count) p95=\(gaps[gaps.count*95/100]) max=\(gaps.last!) above25ms=\(gaps.filter{$0>25}.count)")
+        }
+        XCTAssertEqual(library.visits.count,2)
+        XCTAssertNil(state.routeID)
+    }
+
     func testMapWaitsForSelectionAndShowsTheNativeArrivalPrompt() async throws {
         let scene = try await activeMapTestScene()
         let catalog = try GeoCatalog.load()

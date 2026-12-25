@@ -46,7 +46,8 @@ enum AtlasSheet: Identifiable {
 
 @MainActor
 final class AtlasState: ObservableObject {
-    @Published var section: AtlasSection = .map
+    @Published var contents=false
+    @Published var section: AtlasSection = .map {didSet{contents=false}}
     @Published var sheet: AtlasSheet?
     @Published var selectedRegion: String?
     @Published var selectedPlace: GeoPlace?

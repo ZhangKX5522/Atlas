@@ -19,6 +19,27 @@ final class AtlasPhoneUITests: XCTestCase {
         add(shot)
     }
 
+    func testAtlasContentsAndYearGlobe() {
+        let app = launch(UUID())
+        let contents = app.buttons["contents.open"]
+        XCTAssertTrue(contents.waitForExistence(timeout: 14))
+        capture(app, "World")
+        contents.tap()
+        let annual = app.buttons["nav.4"]
+        XCTAssertTrue(annual.waitForExistence(timeout: 6))
+        capture(app, "Contents")
+        annual.tap()
+        let july = app.buttons["7 月"]
+        XCTAssertTrue(july.waitForExistence(timeout: 8))
+        july.tap()
+        let root = app.windows.firstMatch
+        root.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.56)).press(
+            forDuration: 0.08, thenDragTo: root.coordinate(withNormalizedOffset: CGVector(dx: 0.73, dy: 0.56)))
+        capture(app, "Globe")
+        app.buttons["地图"].tap()
+        XCTAssertTrue(app.buttons["phone.map.search"].waitForExistence(timeout: 5))
+    }
+
     func testMinimumScaleLocksLatitudeAndStillPansAcrossLongitudes() throws {
         let app = launch(UUID(), extra: ["-atlas.reduceMotion", "YES"])
         let out = app.buttons["phone.map.zoomOut"]
@@ -83,7 +104,7 @@ final class AtlasPhoneUITests: XCTestCase {
         let screen = app.windows.firstMatch.frame
         XCTAssertLessThanOrEqual(chart.frame.minY, screen.minY + 1, "The map should reach the status bar")
         XCTAssertGreaterThanOrEqual(chart.frame.maxY, screen.maxY - 1, "The map should extend past the floating tabs")
-        XCTAssertTrue(app.tabBars.buttons["资料库"].isHittable)
+        XCTAssertTrue(app.buttons["contents.open"].isHittable)
         capture(app, "07-Paper-full-bleed")
         let firstStop = app.buttons["phone.map.firstStop"]
         firstStop.tap()
@@ -160,7 +181,10 @@ final class AtlasPhoneUITests: XCTestCase {
             save.tap()
             XCTAssertTrue(save.waitForNonExistence(timeout: 6))
         }
-        app.tabBars.buttons["手记"].tap()
+        app.buttons["contents.open"].tap()
+        app.buttons["nav.1"].tap()
+        XCTAssertTrue(app.buttons["nav.1"].waitForNonExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["新建旅行"].firstMatch.waitForExistence(timeout: 6))
         app.buttons["新建旅行"].firstMatch.tap()
         let name = app.descendants(matching: .any).matching(identifier: "journey.name").firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 6))
@@ -190,7 +214,7 @@ final class AtlasPhoneUITests: XCTestCase {
         app.buttons["journey.delete.cancel"].tap()
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons["phone.journey.replay"].exists)
-        app.tabBars.buttons["地图"].tap()
+        app.buttons["地图"].tap()
         capture(app, "Home-without-itinerary")
         app.buttons["phone.map.menu"].tap()
         let discover = app.buttons["phone.map.discover"]
@@ -205,7 +229,10 @@ final class AtlasPhoneUITests: XCTestCase {
         let app = launch(session)
         XCTAssertTrue(app.buttons["phone.map.search"].waitForExistence(timeout: 15))
         capture(app, "01-World-map")
-        app.tabBars.buttons["手记"].tap()
+        app.buttons["contents.open"].tap()
+        app.buttons["nav.1"].tap()
+        XCTAssertTrue(app.buttons["nav.1"].waitForNonExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["新建旅行"].firstMatch.waitForExistence(timeout: 6))
         app.buttons["新建旅行"].firstMatch.tap()
         let title = app.descendants(matching: .any).matching(identifier: "journey.name").firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 6))
@@ -243,8 +270,9 @@ final class AtlasPhoneUITests: XCTestCase {
         let reopened = launch(session, appearance: "dark")
         XCTAssertTrue(reopened.buttons["phone.map.menu"].waitForExistence(timeout: 10))
         capture(reopened, "Home-after-playback")
-        reopened.tabBars.buttons["手记"].tap()
-        let trip = reopened.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'phone.journey.row.'")).firstMatch
+        reopened.buttons["contents.open"].tap()
+        reopened.buttons["nav.1"].tap()
+        let trip = reopened.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'journey.row.'")).firstMatch
         XCTAssertTrue(trip.waitForExistence(timeout: 6))
         capture(reopened, "Journeys-cover-dark")
         trip.tap()
@@ -257,7 +285,8 @@ final class AtlasPhoneUITests: XCTestCase {
         capture(reopened, "Delete-journey-dark")
         confirm.tap()
         XCTAssertTrue(delete.waitForNonExistence(timeout: 6))
-        reopened.tabBars.buttons["足迹"].tap()
+        reopened.buttons["chapter.contents"].tap()
+        reopened.buttons["nav.3"].tap()
         let group = reopened.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "phone.place.row.")).firstMatch
         XCTAssertTrue(group.waitForExistence(timeout: 8))
         capture(reopened, "05-Places-dark")

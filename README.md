@@ -8,9 +8,15 @@ iPhone 版的真机安装、使用和跨设备备份步骤见 [iPhone 使用指�
 
 ## 安装
 
-打开 `Delivery/Atlas-1.6.dmg`，把 Atlas 拖到「应用程序」，或直接打开 `Delivery/Atlas.app`。从仓库获取源码后，可运行 `./Tools/package.sh` 生成这两项。第一次打开时资料库为空。地图、地名和所有核心功能均随包安装。
+打开 `Delivery/Atlas-2.0.dmg`，把 Atlas 拖到「应用程序」，或直接打开 `Delivery/Atlas.app`。从仓库获取源码后，可运行 `./Tools/package.sh` 生成这两项。第一次打开时资料库为空。地图、地名和所有核心功能均随包安装。
 
 本地构建使用 ad-hoc 签名。当前构建在本机 macOS 27.2.1、Apple Silicon 上验证。二进制同时包含 arm64 和 x86_64，工程部署目标为 macOS 14.0。其他系统版本、Intel 实机、Developer ID 公证和 App Store 分发尚未验证。来自互联网的重新下载副本可能受 Gatekeeper 限制；可以用完整 Xcode 工程在自己的 Mac 上编译。
+
+## 2.0 图集
+
+窗口左上角的「目录」打开整页索引。按 Esc 收回，⌘1–5 仍可直达对应章节。手记页可以左右滑动、点箭头翻阅，或用「全部手记」快速找回旧旅行。优先使用沿途照片，缺少照片时用地理图版。山峰按钮可以临时预览富士山插画。
+
+「年度回望」按年展示足迹。点击年份切换，拖动地球调整视角，点按或拖动月份查看当年截至该月的足迹。金色圆点表示当月有到访。「回看这一年」顺序播放有记录的月份。原有图表、排名和统计仍在「详细统计」里。
 
 ## 第一次使用
 
@@ -47,6 +53,7 @@ xcodebuild -project Atlas.xcodeproj -scheme Atlas -destination 'platform=macOS' 
 ./Tools/package.sh
 ```
 
+- [2.0 设计、交付与验证](Docs/Verification/2.0/验收.md)
 - [1.6 后台到访提醒、按钮可读性、手记动效与地区图标](Docs/Verification/1.6/验收.md)
 - [1.5 地图渐变、批量整理手记与 iPhone 到访提醒验收](Docs/Verification/1.5/验收.md)
 - [Mac 与 iPhone 地图手势、镜头回放与性能验证](Docs/Verification/MapMotion/验收.md)

@@ -59,6 +59,10 @@ final class WindowTests: XCTestCase {
         }
         state.mapRequest = AtlasMapRequest(action: .world)
         try await capture(window, "Atlas-recorded-world")
+        XCTAssertEqual(chartFrame.minX, host.view.bounds.minX, accuracy: 2)
+        state.contents = true
+        try await capture(window, "Atlas-contents")
+        state.contents = false
         XCTAssertEqual(map.visitedIDs.count, 4)
         XCTAssertTrue(map.drawings.isEmpty)
         state.replay(journey)
@@ -81,6 +85,7 @@ final class WindowTests: XCTestCase {
         window.appearance = NSAppearance(named: .aqua)
         for dest in [AtlasSection.journeys, .timeline, .places, .insights] {
             state.navigate(dest)
+            if dest == .insights {try await Task.sleep(for: .seconds(1))}
             try await capture(window, "Atlas-section-" + String(dest.rawValue))
         }
         state.navigate(.journeys)
@@ -214,7 +219,7 @@ final class WindowTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(350))
         let map = try XCTUnwrap(findMap(in: controller.view))
         let visible = Set(NSApp.windows.filter(\.isVisible).map(\.windowNumber))
-        try click(map.convert(CGPoint(x: 59, y: 30), to: nil), in: window)
+        try click(map.convert(CGPoint(x: 238, y: 32), to: nil), in: window)
         try await Task.sleep(for: .milliseconds(320))
         let menu = try XCTUnwrap(NSApp.windows.first { $0.isVisible && !visible.contains($0.windowNumber) })
         let menuView = try XCTUnwrap(menu.contentView)
